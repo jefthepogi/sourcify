@@ -61,7 +61,7 @@ export class VerifierComponent implements OnInit, OnDestroy {
 
   protected async startScan(): Promise<void> {
     this.error.set(null); this.view.set('scan'); this.cameraError.set(false);
-    if (!this.canScan) return this.toManual(true);
+    if (!this.canScan) {return this.toManual(true);}
     await Promise.resolve(); // let the <video> render
     try {
       this.scanner = new QrScanner();
@@ -71,7 +71,7 @@ export class VerifierComponent implements OnInit, OnDestroy {
   private onScanned(text: string): void {
     this.scanner?.stop();
     const h = extractDocHash(text);
-    if (h) void this.check(h); else { this.error.set('That QR code is not a Sourcify credential.'); this.toManual(false); }
+    if (h) {void this.check(h);} else { this.error.set('That QR code is not a Sourcify credential.'); this.toManual(false); }
   }
   protected toManual(cameraFailed: boolean): void { this.scanner?.stop(); this.cameraError.set(cameraFailed); this.view.set('manual'); }
   protected async toggleTorch(): Promise<void> { this.torch.set(!this.torch()); try { await this.scanner?.setTorch(this.torch()); } catch { this.torch.set(false); } }
@@ -84,7 +84,7 @@ export class VerifierComponent implements OnInit, OnDestroy {
   }
   protected async onFile(ev: Event): Promise<void> {
     const f = (ev.target as HTMLInputElement).files?.[0];
-    if (f) await this.check(await keccakOfBlob(f));
+    if (f) {await this.check(await keccakOfBlob(f));}
   }
 
   protected async check(docHash: string): Promise<void> {
@@ -92,7 +92,7 @@ export class VerifierComponent implements OnInit, OnDestroy {
     try {
       const r = await this.registry.verify(docHash);
       this.result.set(r); this.view.set('result');
-      if (r.status !== 'notfound') void this.deepCheck(r);
+      if (r.status !== 'notfound') {void this.deepCheck(r);}
     } catch {
       this.error.set('The verification service is unreachable. Check that the local chain is running and try again.');
       this.raw.set(docHash); this.view.set('manual');
@@ -105,7 +105,7 @@ export class VerifierComponent implements OnInit, OnDestroy {
     try {
       const m = await this.ipfs.catJson<CredentialManifest>(r.metadataCID);
       this.manifest.set(m);
-      if (m.docHash?.toLowerCase() !== r.docHash.toLowerCase()) return this.integrity.set('mismatch');
+      if (m.docHash?.toLowerCase() !== r.docHash.toLowerCase()) {return this.integrity.set('mismatch');}
       const doc = await this.ipfs.cat(m.documentCID);
       this.integrity.set((await keccakOfBlob(new Blob([doc as BlobPart]))) === r.docHash ? 'ok' : 'mismatch');
     } catch { this.integrity.set('unavailable'); }

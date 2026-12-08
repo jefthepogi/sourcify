@@ -13,12 +13,12 @@ export class RegistryService {
   get address(): string { return deployment?.address ?? ''; }
 
   private read(): Contract {
-    if (!deployment) throw new Error('Registry contract is not deployed. Run `npm run deploy`.');
+    if (!deployment) {throw new Error('Registry contract is not deployed. Run `npm run deploy`.');}
     return new Contract(deployment.address, deployment.abi as never, this.chain.provider);
   }
   private write(): Contract {
     const signer = this.chain.signer();
-    if (!signer) throw new Error('No wallet connected.');
+    if (!signer) {throw new Error('No wallet connected.');}
     return this.read().connect(signer) as Contract;
   }
 
@@ -77,7 +77,7 @@ export class RegistryService {
 
   async blockTime(blockNumber: number): Promise<number> {
     const hit = this.blockTimes.get(blockNumber);
-    if (hit) return hit;
+    if (hit) {return hit;}
     const ts = (await this.chain.provider.getBlock(blockNumber))?.timestamp ?? 0;
     this.blockTimes.set(blockNumber, ts);
     return ts;

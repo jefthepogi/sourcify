@@ -70,13 +70,13 @@ export class IssueComponent {
 
   protected readonly errors = computed(() => {
     const e: Record<string, string> = {};
-    if (this.name().trim().length < 2) e['name'] = 'Enter the recipient’s full name.';
-    if (!EMAIL_RE.test(this.email().trim())) e['email'] = 'Enter a valid e-mail address.';
-    if (this.did().trim() && !DID_RE.test(this.did().trim())) e['did'] = 'Use the form did:method:identifier.';
-    if (this.program().trim().length < 2) e['program'] = 'Enter the program or award.';
-    if (!this.awardDate()) e['awardDate'] = 'Choose the award date.';
-    if (this.expiry() && new Date(this.expiry()).getTime() <= Date.now()) e['expiry'] = 'Expiration must be in the future.';
-    if (!this.file()) e['file'] = 'Select the certificate file to anchor.';
+    if (this.name().trim().length < 2) {e['name'] = 'Enter the recipient’s full name.';}
+    if (!EMAIL_RE.test(this.email().trim())) {e['email'] = 'Enter a valid e-mail address.';}
+    if (this.did().trim() && !DID_RE.test(this.did().trim())) {e['did'] = 'Use the form did:method:identifier.';}
+    if (this.program().trim().length < 2) {e['program'] = 'Enter the program or award.';}
+    if (!this.awardDate()) {e['awardDate'] = 'Choose the award date.';}
+    if (this.expiry() && new Date(this.expiry()).getTime() <= Date.now()) {e['expiry'] = 'Expiration must be in the future.';}
+    if (!this.file()) {e['file'] = 'Select the certificate file to anchor.';}
     return e;
   });
   protected readonly formValid = computed(() => Object.keys(this.errors()).length === 0);
@@ -105,7 +105,7 @@ export class IssueComponent {
     effect(() => {
       const valid = this.formValid(); const hash = this.docHash(); const up = this.health.ipfsUp() && this.health.chainUp(); const role = this.chain.role();
       this.name(); this.type(); this.did(); this.program(); this.awardDate(); this.expiry(); this.salt(); this.email();
-      untracked(() => { if (valid && hash && up && role !== 'none') void this.refreshPreview(); else this.preview.set(null); });
+      untracked(() => { if (valid && hash && up && role !== 'none') {void this.refreshPreview();} else {this.preview.set(null);} });
     });
   }
 
@@ -129,7 +129,7 @@ export class IssueComponent {
       credential: { type: this.type(), program: this.program().trim(), awardDate: this.awardDate() },
       salt: this.salt(),
     };
-    const exp = this.expiresAt(); if (exp) m.expiresAt = exp;
+    const exp = this.expiresAt(); if (exp) {m.expiresAt = exp;}
     return m;
   }
   private expiresAt(): number { return this.expiry() ? Math.floor(new Date(this.expiry() + 'T23:59:59').getTime() / 1000) : 0; }
@@ -154,7 +154,7 @@ export class IssueComponent {
   protected openReview(): void {
     this.touched.set(true);
     const p = this.preview();
-    if (!this.ready() || !p) return;
+    if (!this.ready() || !p) {return;}
     this.prepared.set({ file: this.file()!, docHash: this.docHash(), manifest: p.manifest, expiresAt: this.expiresAt(), documentCID: p.documentCID, metadataCID: p.metadataCID });
     this.modal.set('review');
   }
@@ -166,7 +166,7 @@ export class IssueComponent {
   protected closeProgress(): void {
     const done = !!this.issuance.result();
     this.modal.set('none');
-    if (done) this.resetForm();
+    if (done) {this.resetForm();}
   }
   protected resetForm(): void {
     this.name.set(''); this.email.set(''); this.did.set(''); this.program.set(''); this.expiry.set('');
@@ -175,7 +175,7 @@ export class IssueComponent {
   protected restoreDraft(): void {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-      if (!d) return;
+      if (!d) {return;}
       this.name.set(d.name ?? ''); this.type.set(d.type ?? TYPES[1]); this.email.set(d.email ?? ''); this.did.set(d.did ?? '');
       this.program.set(d.program ?? ''); this.awardDate.set(d.awardDate ?? this.awardDate()); this.expiry.set(d.expiry ?? '');
     } catch { /* ignore corrupt draft */ }
@@ -185,5 +185,5 @@ export class IssueComponent {
   protected ago(ts: number): string {
     const s = Math.max(0, Date.now() / 1000 - ts); return s < 90 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} hr ago` : `${Math.round(s / 86400)} d ago`;
   }
-  protected readonly loadRecent = effect(() => { if (this.health.chainUp()) untracked(() => void this.ledger.refresh()); });
+  protected readonly loadRecent = effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} });
 }

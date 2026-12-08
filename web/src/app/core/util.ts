@@ -24,8 +24,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export class TimeoutError extends Error { constructor() { super('timeout'); } }
 
 export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1048576) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024) {return `${n} B`;}
+  if (n < 1048576) {return `${(n / 1024).toFixed(0)} KB`;}
   return `${(n / 1048576).toFixed(1)} MB`;
 }
 
@@ -42,8 +42,8 @@ const TEXT_EXT = /\.(txt|md|json|csv|log|xml|html?)$/i;
 
 /** What the issuer form can safely show for a chosen file. HTML is shown as source text, never rendered. */
 export function previewKind(name: string, type: string): PreviewKind {
-  if (type.startsWith('image/') || IMAGE_EXT.test(name)) return 'image';
-  if (type === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
-  if (type.startsWith('text/') || type === 'application/json' || TEXT_EXT.test(name)) return 'text';
+  if (type.startsWith('image/') || IMAGE_EXT.test(name)) {return 'image';}
+  if (type === 'application/pdf' || /\.pdf$/i.test(name)) {return 'pdf';}
+  if (type.startsWith('text/') || type === 'application/json' || TEXT_EXT.test(name)) {return 'text';}
   return 'other';
 }

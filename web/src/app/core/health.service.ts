@@ -34,7 +34,7 @@ export class HealthService {
     const registry = await this.probeRegistry(chain.state === 'up');
     this.services.set([chain, ipfs, registry]);
     this.firstCheckDone.set(true);
-    if (chain.state === 'up') void this.chain.refreshRole();
+    if (chain.state === 'up') {void this.chain.refreshRole();}
   }
 
   diagnostics(): string {
@@ -61,7 +61,7 @@ export class HealthService {
 
   private async probeRegistry(chainUp: boolean): Promise<ServiceHealth> {
     const base = { id: 'registry' as const, name: 'Registry contract', endpoint: deployment?.address ?? 'not deployed' };
-    if (!deployment || !chainUp) return { ...base, state: 'down', latencyMs: null };
+    if (!deployment || !chainUp) {return { ...base, state: 'down', latencyMs: null };}
     try {
       const code = await withTimeout(this.chain.provider.getCode(deployment.address), cfg.serviceTimeoutMs);
       return { ...base, state: code !== '0x' ? 'up' : 'down', latencyMs: null };

@@ -33,13 +33,13 @@ export let deployment: Deployment | null = null;
 export async function loadRuntime(): Promise<void> {
   try {
     const res = await fetch('config.json', { cache: 'no-store' });
-    if (res.ok) Object.assign(cfg, await res.json());
+    if (res.ok) {Object.assign(cfg, await res.json());}
   } catch { /* defaults apply */ }
   try {
     const res = await fetch('deployment/deployment.json', { cache: 'no-store' });
     if (res.ok) {
       const json = await res.json();
-      if (json?.address && Array.isArray(json?.abi)) deployment = json as Deployment;
+      if (json?.address && Array.isArray(json?.abi)) {deployment = json as Deployment;}
     }
   } catch { /* "not deployed" is surfaced by HealthService */ }
 }

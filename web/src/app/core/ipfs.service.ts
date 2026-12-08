@@ -21,7 +21,7 @@ export class IpfsService {
     });
     const res = await this.request(`${cfg.ipfsApi}/api/v0/add?${qs}`, { method: 'POST', body: form });
     const json = await res.json().catch(() => null);
-    if (!json?.Hash) throw new IpfsError('bad-response', 'IPFS add returned no CID');
+    if (!json?.Hash) {throw new IpfsError('bad-response', 'IPFS add returned no CID');}
     return { cid: json.Hash as string, size: Number(json.Size ?? blob.size) };
   }
 
@@ -51,7 +51,7 @@ export class IpfsService {
     } catch (e) {
       throw e instanceof TimeoutError ? new IpfsError('timeout', `IPFS did not answer within ${cfg.serviceTimeoutMs} ms`) : new IpfsError('unreachable', 'IPFS is unreachable');
     }
-    if (!res.ok) throw new IpfsError('bad-response', `IPFS responded ${res.status}`);
+    if (!res.ok) {throw new IpfsError('bad-response', `IPFS responded ${res.status}`);}
     return res;
   }
 }

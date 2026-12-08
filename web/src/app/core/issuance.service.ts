@@ -54,7 +54,7 @@ export class IssuanceService {
       set('pin', { state: 'active', detail: 'Pinning the certificate file and metadata manifest…' });
       const doc = await this.ipfs.add(p.file, p.file.name);
       const meta = await this.ipfs.add(JSON.stringify(p.manifest), 'metadata.json');
-      if (doc.cid !== p.documentCID || meta.cid !== p.metadataCID) throw new Error('Pinned CIDs differ from the reviewed values. Return to edit and review again.');
+      if (doc.cid !== p.documentCID || meta.cid !== p.metadataCID) {throw new Error('Pinned CIDs differ from the reviewed values. Return to edit and review again.');}
       note(`pinned document ${doc.cid}`); note(`pinned manifest ${meta.cid}`);
       set('pin', { state: 'done', detail: 'Certificate file and metadata pinned to the local IPFS node.', evidence: `CID: ${short(meta.cid, 12, 4)} · ${formatBytes(doc.size)} document` });
 
@@ -67,7 +67,7 @@ export class IssuanceService {
       current = 'mint';
       set('mint', { state: 'active', detail: 'Transaction broadcast. Waiting for one block confirmation.', evidence: `tx: ${short(tx.hash, 10, 4)} · pending` });
       const receipt = await tx.wait(1);
-      if (!receipt || receipt.status !== 1) throw new Error('The transaction was mined but reverted.');
+      if (!receipt || receipt.status !== 1) {throw new Error('The transaction was mined but reverted.');}
       note(`mined in block ${receipt.blockNumber}, gas ${receipt.gasUsed}`);
       set('mint', { state: 'done', detail: 'Block confirmation received.', evidence: `block ${receipt.blockNumber} · ${receipt.gasUsed} gas` });
 

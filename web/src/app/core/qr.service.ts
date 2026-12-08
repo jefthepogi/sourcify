@@ -30,7 +30,7 @@ export class QrScanner {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     let last = 0;
     const tick = (now: number) => {
-      if (!this.running) return;
+      if (!this.running) {return;}
       if (now - last > 100 && video.videoWidth) {
         last = now;
         canvas.width = video.videoWidth; canvas.height = video.videoHeight;

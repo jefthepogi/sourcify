@@ -53,7 +53,7 @@ export class LedgerComponent {
     }
     return [...m.values()];
   });
-  constructor() { effect(() => { if (this.health.chainUp()) untracked(() => void this.ledger.refresh()); }); }
+  constructor() { effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} }); }
 
   protected canRevoke(e: LedgerEntry): boolean {
     const a = this.chain.account()?.toLowerCase();

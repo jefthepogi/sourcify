@@ -41,11 +41,11 @@ export class IssuersComponent {
   protected readonly issuers = computed(() => {
     const m = new Map<string, string>();
     for (const a of [...this.ledger.audit()].reverse()) {
-      if (a.kind === 'issuer-authorized') m.set(a.subject, a.detail); else if (a.kind === 'issuer-deauthorized') m.delete(a.subject);
+      if (a.kind === 'issuer-authorized') {m.set(a.subject, a.detail);} else if (a.kind === 'issuer-deauthorized') {m.delete(a.subject);}
     }
     return [...m].map(([address, name]) => ({ address, name }));
   });
-  constructor() { effect(() => { if (this.health.chainUp()) untracked(() => void this.ledger.refresh()); }); }
+  constructor() { effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} }); }
   protected async add(): Promise<void> { await this.run(() => this.registry.authorizeIssuer(this.addr(), this.nm().trim())); this.addr.set(''); this.nm.set(''); }
   protected remove(a: string): Promise<void> { return this.run(() => this.registry.deauthorizeIssuer(a)); }
   private async run(fn: () => Promise<{ wait: (n: number) => Promise<unknown> }>): Promise<void> {

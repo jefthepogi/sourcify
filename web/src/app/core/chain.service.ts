@@ -48,7 +48,7 @@ export class ChainService {
 
   async refreshRole(): Promise<void> {
     const account = this.account();
-    if (!account || !deployment) return this.role.set('none');
+    if (!account || !deployment) {return this.role.set('none');}
     try {
       const c = new Contract(deployment.address, deployment.abi as never, this.provider);
       const [owner, isIssuer] = await Promise.all([c['owner'](), c['hasRole'](await c['ISSUER_ROLE'](), account)]);
@@ -61,7 +61,7 @@ export class ChainService {
     try {
       await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
     } catch (e: any) {
-      if (e?.code !== 4902) throw e;
+      if (e?.code !== 4902) {throw e;}
       await eth.request({
         method: 'wallet_addEthereumChain',
         params: [{ chainId, chainName: cfg.chainName, rpcUrls: [cfg.rpcUrl], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }],
