@@ -21,9 +21,7 @@ const TITLES: Record<View, [string, string]> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IconComponent],
   templateUrl: './ledger.component.html',
-  styles: `h1{margin:0 0 4px;font-size:26px;font-weight:400} .sub0{margin:0 0 16px;color:var(--ink-3);font-size:12px} .bar{display:flex;gap:10px;margin-bottom:12px;align-items:center}
-  .search{flex:1;max-width:360px} .tr{overflow-x:auto} .acts{display:flex;gap:8px;justify-content:flex-end} .sm{height:30px;padding:0 10px;font-size:11px}
-  .rv{display:flex;gap:8px;align-items:center;margin-top:6px} .rv input{height:30px;border:1px solid var(--line-strong);border-radius:6px;padding:0 8px;font-size:11px;width:220px}`,
+  styleUrl: './ledger.component.css',
 })
 export class LedgerComponent {
   readonly view = input<string>('credentials');

@@ -1,0 +1,59 @@
+<div class="scrim" role="alertdialog" aria-modal="true" aria-labelledby="rt">
+  <div class="modal" style="max-width: 648px; border: 1px solid var(--line-strong)">
+    <div class="head">
+      <span class="ci"><app-icon name="cloud-off" [size]="25" /></span>
+      <div>
+        <small class="upper">Safe recovery mode · Error boundary</small>
+        <h2 id="rt">Network disconnected</h2>
+        <p>Issuance is paused. No transaction was submitted.</p>
+      </div>
+    </div>
+    <div class="content">
+      <p class="lead">
+        Sourcify cannot reach one or more required local services. Your draft is preserved and
+        signing is disabled until connectivity is restored.
+      </p>
+      <div class="svcs">
+        @for (s of health.services(); track s.id) {
+          <div class="svc">
+            <app-icon [name]="s.id === 'ipfs' ? 'boxes' : 'blocks'" [size]="17" />
+            <div>
+              <b>{{ s.name }}</b
+              ><small class="mono">{{ s.endpoint }}</small>
+            </div>
+            <span
+              class="badge"
+              [class.ok]="s.state === 'up'"
+              [class.bad]="s.state === 'down'"
+              [class.warn]="s.state === 'timeout' || s.state === 'checking'"
+              >{{ label(s.state) }}</span
+            >
+          </div>
+        }
+      </div>
+      <div class="guide">
+        <b>Recovery guidance</b>
+        <p>
+          1. Start the local chain (<span class="mono">npm run chain</span>) and confirm chain ID
+          {{ cfg.chainId }}.
+        </p>
+        <p>
+          2. Run the IPFS daemon (<span class="mono">docker compose up -d</span>) or
+          <span class="mono">npm run ipfs:mock</span>; confirm the API on port 5001.
+        </p>
+        <p>
+          3. Deploy the registry if needed (<span class="mono">npm run deploy</span>), then retry.
+          Your unsent form data will remain intact.
+        </p>
+      </div>
+      <div class="actions">
+        <button class="btn" (click)="copy()">
+          <app-icon name="copy" [size]="15" />{{ copied() ? 'Copied' : 'Copy diagnostics' }}
+        </button>
+        <button class="btn btn-primary" style="flex: 1" (click)="retry()" [disabled]="busy()">
+          <app-icon name="refresh-cw" [size]="15" />{{ busy() ? 'Checking…' : 'Retry connection' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

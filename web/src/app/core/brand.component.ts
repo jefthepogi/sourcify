@@ -12,7 +12,7 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
  *   --brand-image-filter
  */
 // routed on /public directory
-const path_to_logo = "/assets/SOURCIFY_Logo.svg" 
+const LOGO_PATH = "/assets/SOURCIFY_Logo.svg" 
 
 @Component({
   selector: 'app-brand',
@@ -20,7 +20,7 @@ const path_to_logo = "/assets/SOURCIFY_Logo.svg"
   template: `
     @if (logoAvailable()) {
       <img
-        src="${path_to_logo}"
+        src="${LOGO_PATH}"
         alt="Sourcify"
         (error)="logoAvailable.set(false)"
       />

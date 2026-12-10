@@ -33,7 +33,10 @@ export class LedgerService {
   }
 
   private async manifest(cid: string): Promise<CredentialManifest | null> {
-    if (this.manifests.has(cid)) {return this.manifests.get(cid)!;}
+    const cached = this.manifests.get(cid);
+    if (cached) {
+      return cached;
+    }
     try {
       const m = await this.ipfs.catJson<CredentialManifest>(cid);
       this.manifests.set(cid, m);

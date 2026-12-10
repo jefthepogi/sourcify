@@ -1,0 +1,97 @@
+<div class="scrim" role="dialog" aria-modal="true" aria-labelledby="pg-t" aria-live="polite">
+  <div class="modal" style="max-width: 548px">
+    <div class="h">
+      <div class="r">
+        <small class="upper">Live transaction receipt</small
+        ><span class="net"><span class="dot"></span>Chain {{ cfg.chainId }}</span>
+      </div>
+      <h2 id="pg-t">
+        {{
+          s.result() ? 'Credential issued' : s.error() ? 'Issuance stopped' : 'Issuing credential'
+        }}
+      </h2>
+      <p>
+        {{
+          s.result()
+            ? 'The record is anchored on-chain. Share the QR code with the recipient.'
+            : s.error()
+              ? 'No further steps will run. Nothing is anchored unless the mint step shows complete.'
+              : 'Keep this window open. Each stage records independent evidence — there is no generic spinner.'
+        }}
+      </p>
+    </div>
+    <ol class="steps">
+      @for (st of s.steps(); track st.id) {
+        <li>
+          <span class="ind" [class]="st.state"
+            ><app-icon [name]="icon(st.state)" [size]="15"
+          /></span>
+          <div class="info">
+            <div class="sh">
+              <b [class.dim]="st.state === 'queued'">{{ st.label }}</b
+              ><span
+                class="badge upper"
+                [class.ok]="st.state === 'done'"
+                [class.info]="st.state === 'active'"
+                [class.bad]="st.state === 'failed'"
+                >{{ stateText(st.state) }}</span
+              >
+            </div>
+            <p [class.errtxt]="st.state === 'failed'">{{ st.detail }}</p>
+            @if (st.evidence) {
+              <div class="ev mono">
+                <app-icon name="receipt-text" [size]="13" />{{ st.evidence }}
+              </div>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+    @if (s.result(); as r) {
+      <div class="done">
+        <img
+          [src]="r.qrDataUrl"
+          width="132"
+          height="132"
+          alt="QR code linking to the verification page"
+        />
+        <div>
+          <p class="mono url">{{ r.verifyUrl }}</p>
+          <div class="ra">
+            <button class="btn" (click)="copy(r.verifyUrl)">
+              <app-icon name="link" [size]="15" />{{ copied() ? 'Copied' : 'Copy link' }}
+            </button>
+            <a
+              class="btn"
+              [href]="r.qrDataUrl"
+              [download]="'sourcify-' + r.docHash.slice(2, 10) + '.png'"
+              ><app-icon name="download" [size]="15" />QR (PNG)</a
+            >
+          </div>
+        </div>
+      </div>
+    }
+    <div class="f">
+      <div>
+        <small class="upper">Elapsed</small>
+        <div class="mono">{{ s.elapsed() }}</div>
+      </div>
+      <div class="fa">
+        <button class="link" (click)="logOpen.set(!logOpen())">
+          {{ logOpen() ? 'Hide' : 'View' }} raw event log
+        </button>
+        @if (s.error()) {
+          <button class="btn btn-primary" (click)="retry.emit()">Retry</button>
+        }
+        @if (!s.running()) {
+          <button class="btn" [class.btn-primary]="!!s.result()" (click)="dismissed.emit()">
+            {{ s.result() ? 'Done' : 'Close' }}
+          </button>
+        }
+      </div>
+    </div>
+    @if (logOpen()) {
+      <pre class="log mono">{{ s.log().join('\\n') || 'No events yet.' }}</pre>
+    }
+  </div>
+</div>

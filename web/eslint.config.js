@@ -40,7 +40,7 @@ module.exports = defineConfig([
     rules: {
       '@angular-eslint/template/prefer-control-flow': 'error',
       '@angular-eslint/template/no-negated-async': 'error',
-      '@angular-eslint/template/prefer-ngsrc': 'warn',
+      '@angular-eslint/template/prefer-ngsrc': 'off', // Turned off NgOptimizedImage
     },
   },
 ]);

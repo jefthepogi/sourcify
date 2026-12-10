@@ -334,5 +334,6 @@
   />
 }
 @if (modal() === 'progress') {
-  <app-progress-modal (close)="closeProgress()" (retry)="sign()" />
+  <app-progress-modal (dismissed)="closeProgress()" (retry)="sign()" />
+    (cancelled)="modal.set('none')"
 }

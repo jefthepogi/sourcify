@@ -1,0 +1,72 @@
+<div class="scrim" role="dialog" aria-modal="true" aria-labelledby="rv-t">
+  <div class="modal" style="max-width: 580px">
+    <div class="h">
+      <span class="si"><app-icon name="shield-alert" [size]="21" /></span>
+      <div>
+        <small class="upper">Required review · Step 2 of 2</small>
+        <h2 id="rv-t">Confirm before signing</h2>
+      </div>
+      <button class="x" (click)="cancelled.emit()" aria-label="Close">
+        <app-icon name="x" [size]="15" />
+      </button>
+    </div>
+    <div class="b">
+      <div class="warn">
+        <app-icon name="triangle-alert" [size]="20" />
+        <p>
+          Blockchain records are immutable. Verify every value below before
+          {{ chain.mode() === 'injected' ? 'opening MetaMask' : 'signing' }}.
+        </p>
+      </div>
+      <h4>Recipient &amp; credential</h4>
+      <dl>
+        <dt>Recipient</dt>
+        <dd>{{ data().manifest.recipient.name }}</dd>
+        <dt>Credential</dt>
+        <dd>{{ data().manifest.credential.program }}</dd>
+        <dt>Type</dt>
+        <dd>{{ data().manifest.credential.type }}</dd>
+        <dt>Award date</dt>
+        <dd>{{ data().manifest.credential.awardDate }}</dd>
+      </dl>
+      <h4>Document &amp; storage</h4>
+      <dl>
+        <dt>docHash</dt>
+        <dd class="m">{{ short(data().docHash, 10, 8) }}</dd>
+        <dt>Document CID</dt>
+        <dd class="m">{{ short(data().documentCID, 12, 6) }}</dd>
+        <dt>Metadata CID</dt>
+        <dd class="m">{{ short(data().metadataCID, 12, 6) }}</dd>
+        <dt>Schema</dt>
+        <dd class="m">{{ data().manifest.schema }}</dd>
+      </dl>
+      <h4>Signing context</h4>
+      <dl>
+        <dt>Wallet</dt>
+        <dd class="m">{{ short(chain.account(), 6, 4) }}</dd>
+        <dt>Contract</dt>
+        <dd class="m">{{ short(contract, 6, 4) }} · {{ cfg.chainName }} {{ cfg.chainId }}</dd>
+        <dt>Estimated gas</dt>
+        <dd class="m">{{ gasLabel(); }}</dd>
+      </dl>
+      <label class="ack"
+        ><input
+          type="checkbox"
+          [checked]="ack()"
+          (change)="ack.set($any($event.target).checked)"
+        /><span
+          >I reviewed the recipient, document hash, IPFS CID, contract, and understand this record
+          cannot be edited after signing.</span
+        ></label
+      >
+    </div>
+    <div class="f">
+      <button class="btn" style="width: 150px" (click)="cancelled.emit()">Return to Edit</button>
+      <button class="btn btn-primary" style="flex: 1" [disabled]="!ack()" (click)="confirm.emit()">
+        <app-icon [name]="ack() ? 'shield-check' : 'lock-keyhole'" [size]="16" />{{
+          ack() ? 'Pin & Sign' : 'Acknowledge to Sign'
+        }}
+      </button>
+    </div>
+  </div>
+</div>

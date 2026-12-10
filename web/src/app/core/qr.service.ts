@@ -26,8 +26,13 @@ export class QrScanner {
     video.srcObject = this.stream;
     await video.play();
     this.running = true;
+    
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    if (!ctx) {
+      throw new Error('Canvas 2D context unavailable.');
+    }
+
     let last = 0;
     const tick = (now: number) => {
       if (!this.running) {return;}

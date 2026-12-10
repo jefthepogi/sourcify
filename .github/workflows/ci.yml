@@ -58,6 +58,8 @@ jobs:
       - run: npm --prefix web ci
       - run: npm --prefix web test
       - run: npm --prefix web run build
+      - run: npm --prefix npm run lint
+      - run: npm --prefix npx prettier --check "src/**/*.{ts,html,css}
 
   clean-clone-smoke:
     name: environment reproduces from a clean clone

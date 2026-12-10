@@ -10,14 +10,13 @@ import { LedgerService } from '../../core/ledger.service';
 import { CredentialManifest } from '../../core/models';
 import { RegistryService } from '../../core/registry.service';
 import { SCHEMA_ID, deployment } from '../../core/runtime';
-import { fmtTime, formatBytes, keccakOfBlob, randomSalt, short } from '../../core/util';
+import { formatAgo, fmtTime, formatBytes, keccakOfBlob, randomSalt, short } from '../../core/util';
 import { ProgressModalComponent } from './progress-modal.component';
 import { ReviewModalComponent } from './review-modal.component';
 import { FilePreviewComponent } from '../../core/file-preview.component';
+import { ISSUE_TYPES, IssueDraft, loadDraft, saveDraft } from './issuer-draft';
 
-// TYPES: TO BE CHANGED according to actual existing categories issued by the SOURCE org
-const TYPES = ['Bachelor of Science', 'Master of Science', 'Doctor of Philosophy', 'Certificate of Completion', 'Research Fellowship', 'Safety Certification'];
-const DRAFT_KEY = 'sourcify.draft.v1';
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DID_RE = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
 
@@ -38,18 +37,27 @@ const DID_RE = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
 export class IssueComponent {
   private readonly ipfs = inject(IpfsService);
   private readonly registry = inject(RegistryService);
+  private readonly currentDraft = computed<IssueDraft>(() => ({
+    name: this.name(),
+    type: this.type(),
+    email: this.email(),
+    did: this.did(),
+    program: this.program(),
+    awardDate: this.awardDate(),
+    expiry: this.expiry(),
+  }));
   protected readonly chain = inject(ChainService);
   protected readonly health = inject(HealthService);
   protected readonly issuance = inject(IssuanceService);
   protected readonly ledger = inject(LedgerService);
-  protected readonly types = TYPES;
+  protected readonly types = ISSUE_TYPES;
   protected readonly short = short;
   protected readonly formatBytes = formatBytes;
   protected readonly contract = deployment?.address ?? '';
 
   // form state
   protected readonly name = signal('');
-  protected readonly type = signal(TYPES[1]);
+  protected readonly type = signal(ISSUE_TYPES[0]);
   protected readonly email = signal('');
   protected readonly did = signal('');
   protected readonly program = signal('');
@@ -95,11 +103,14 @@ export class IssueComponent {
   });
 
   constructor() {
-    this.restoreDraft();
+    this.applyDraft(loadDraft());
     // Persist draft (never the file itself).
     effect(() => {
-      const d = { name: this.name(), type: this.type(), email: this.email(), did: this.did(), program: this.program(), awardDate: this.awardDate(), expiry: this.expiry() };
-      untracked(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); this.draftSavedAt.set(fmtTime(new Date())); });
+      const draft = this.currentDraft();
+      untracked(() => {
+        saveDraft(draft);
+        this.draftSavedAt.set(fmtTime(new Date()));
+      });
     });
     // Recompute CIDs, duplicate flag and gas whenever inputs or service health change.
     effect(() => {
@@ -131,6 +142,16 @@ export class IssueComponent {
     };
     const exp = this.expiresAt(); if (exp) {m.expiresAt = exp;}
     return m;
+  }
+
+  private applyDraft(d: IssueDraft): void {
+    this.name.set(d.name);
+    this.type.set(d.type);
+    this.email.set(d.email);
+    this.did.set(d.did);
+    this.program.set(d.program);
+    this.awardDate.set(d.awardDate);
+    this.expiry.set(d.expiry);
   }
   private expiresAt(): number { return this.expiry() ? Math.floor(new Date(this.expiry() + 'T23:59:59').getTime() / 1000) : 0; }
 
@@ -172,18 +193,9 @@ export class IssueComponent {
     this.name.set(''); this.email.set(''); this.did.set(''); this.program.set(''); this.expiry.set('');
     this.file.set(null); this.docHash.set(''); this.salt.set(randomSalt()); this.touched.set(false); this.preview.set(null);
   }
-  protected restoreDraft(): void {
-    try {
-      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-      if (!d) {return;}
-      this.name.set(d.name ?? ''); this.type.set(d.type ?? TYPES[1]); this.email.set(d.email ?? ''); this.did.set(d.did ?? '');
-      this.program.set(d.program ?? ''); this.awardDate.set(d.awardDate ?? this.awardDate()); this.expiry.set(d.expiry ?? '');
-    } catch { /* ignore corrupt draft */ }
-  }
+  
   protected err(k: string): string | null { return this.touched() ? (this.errors()[k] ?? null) : null; }
   protected recent() { return this.ledger.entries().slice(0, 3); }
-  protected ago(ts: number): string {
-    const s = Math.max(0, Date.now() / 1000 - ts); return s < 90 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} hr ago` : `${Math.round(s / 86400)} d ago`;
-  }
+  protected ago = formatAgo;
   protected readonly loadRecent = effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} });
 }

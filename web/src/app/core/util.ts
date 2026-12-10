@@ -28,6 +28,19 @@ export function formatBytes(n: number): string {
   if (n < 1048576) {return `${(n / 1024).toFixed(0)} KB`;}
   return `${(n / 1048576).toFixed(1)} MB`;
 }
+export function formatAgo(unixSeconds: number): string {
+  const s = Math.max(0, Date.now() / 1000 - unixSeconds);
+  if (s < 90) {
+    return 'just now';
+  }
+  if (s < 3600) {
+    return `${Math.round(s / 60)} min ago`;
+  }
+  if (s < 86400) {
+    return `${Math.round(s / 3600)} hr ago`;
+  }
+  return `${Math.round(s / 86400)} d ago`;
+}
 
 export const fmtDate = (unixSeconds: number | bigint): string =>
   new Date(Number(unixSeconds) * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
