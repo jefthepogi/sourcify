@@ -2,7 +2,6 @@ import { Injectable, computed, signal } from '@angular/core';
 import { BrowserProvider, Contract, JsonRpcProvider, Network, Signer } from 'ethers';
 import type { Eip1193Provider } from 'ethers';
 import { cfg, deployment } from './runtime';
-import { Wallet } from 'lucide';
 
 export type WalletMode = 'dev' | 'injected';
 export type Role = 'owner' | 'issuer' | 'none';
