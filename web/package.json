@@ -10,7 +10,8 @@
     "prestart": "node ../tools/write-config.mjs",
     "prebuild": "node ../tools/write-config.mjs",
     "lint": "ng lint",
-    "lint:fix": "ng lint --fix"
+    "lint:fix": "ng lint --fix",
+    "format:check": "prettier --check \"src/**/*.{ts,html,css}\""
   },
   "private": true,
   "packageManager": "npm@10.9.7",
