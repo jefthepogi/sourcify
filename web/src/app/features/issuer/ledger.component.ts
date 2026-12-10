@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ChainService } from '../../core/chain.service';
 import { HealthService } from '../../core/health.service';
 import { IconComponent } from '../../core/icon.component';
@@ -9,10 +18,19 @@ import { fmtDate, short } from '../../core/util';
 
 type View = 'credentials' | 'recipients' | 'transactions' | 'audit';
 const TITLES: Record<View, [string, string]> = {
-  credentials: ['Credentials', 'Every record anchored by connected issuer contracts, with live status.'],
-  recipients: ['Recipients', 'Recipients derived from IPFS manifests. E-mail addresses are never stored here.'],
+  credentials: [
+    'Credentials',
+    'Every record anchored by connected issuer contracts, with live status.',
+  ],
+  recipients: [
+    'Recipients',
+    'Recipients derived from IPFS manifests. E-mail addresses are never stored here.',
+  ],
   transactions: ['Transactions', 'Block and transaction references for each anchored record.'],
-  audit: ['Audit log', 'Chronological, tamper-evident trail of issuance, revocation and access changes.'],
+  audit: [
+    'Audit log',
+    'Chronological, tamper-evident trail of issuance, revocation and access changes.',
+  ],
 };
 
 /** One read-only ledger page rendering four lenses on the same chain-derived data. */
@@ -36,32 +54,73 @@ export class LedgerComponent {
   protected readonly reason = signal('');
   protected readonly busy = signal(false);
   protected readonly message = signal<string | null>(null);
-  protected readonly v = computed<View>(() => (['credentials', 'recipients', 'transactions', 'audit'].includes(this.view()) ? (this.view() as View) : 'credentials'));
+  protected readonly v = computed<View>(() =>
+    ['credentials', 'recipients', 'transactions', 'audit'].includes(this.view())
+      ? (this.view() as View)
+      : 'credentials',
+  );
   protected readonly title = computed(() => TITLES[this.v()]);
   protected readonly rows = computed(() => {
     const q = this.q().trim().toLowerCase();
-    return this.ledger.entries().filter((e) => !q || [e.docHash, e.manifest?.recipient.name, e.manifest?.credential.program, e.issuerLabel].some((x) => x?.toLowerCase().includes(q)));
+    return this.ledger
+      .entries()
+      .filter(
+        (e) =>
+          !q ||
+          [
+            e.docHash,
+            e.manifest?.recipient.name,
+            e.manifest?.credential.program,
+            e.issuerLabel,
+          ].some((x) => x?.toLowerCase().includes(q)),
+      );
   });
   protected readonly recipients = computed(() => {
     const m = new Map<string, { name: string; did?: string; count: number; last: number }>();
     for (const e of this.rows()) {
       const n = e.manifest?.recipient.name ?? 'Unknown (metadata unavailable)';
       const cur = m.get(n) ?? { name: n, did: e.manifest?.recipient.did, count: 0, last: 0 };
-      cur.count++; cur.last = Math.max(cur.last, e.issuedAt); m.set(n, cur);
+      cur.count++;
+      cur.last = Math.max(cur.last, e.issuedAt);
+      m.set(n, cur);
     }
     return [...m.values()];
   });
-  constructor() { effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} }); }
+  constructor() {
+    effect(() => {
+      if (this.health.chainUp()) {
+        untracked(() => void this.ledger.refresh());
+      }
+    });
+  }
 
   protected canRevoke(e: LedgerEntry): boolean {
     const a = this.chain.account()?.toLowerCase();
-    return e.status === 'valid' && !!a && (this.chain.role() === 'owner' || e.issuer.toLowerCase() === a);
+    return (
+      e.status === 'valid' && !!a && (this.chain.role() === 'owner' || e.issuer.toLowerCase() === a)
+    );
   }
   protected async revoke(e: LedgerEntry): Promise<void> {
-    this.busy.set(true); this.message.set(null);
-    try { await (await this.registry.revoke(e.docHash, this.reason().trim())).wait(1); this.revoking.set(null); this.reason.set(''); await this.ledger.refresh(); }
-    catch (err: any) { this.message.set(err?.shortMessage ?? err?.message ?? 'Revocation failed'); }
+    this.busy.set(true);
+    this.message.set(null);
+    try {
+      await (await this.registry.revoke(e.docHash, this.reason().trim())).wait(1);
+      this.revoking.set(null);
+      this.reason.set('');
+      await this.ledger.refresh();
+    } catch (err: any) {
+      this.message.set(err?.shortMessage ?? err?.message ?? 'Revocation failed');
+    }
     this.busy.set(false);
   }
-  protected kindLabel(k: string): string { return ({ issued: 'Issued', revoked: 'Revoked', 'issuer-authorized': 'Issuer authorized', 'issuer-deauthorized': 'Issuer removed' } as Record<string, string>)[k]; }
+  protected kindLabel(k: string): string {
+    return (
+      {
+        issued: 'Issued',
+        revoked: 'Revoked',
+        'issuer-authorized': 'Issuer authorized',
+        'issuer-deauthorized': 'Issuer removed',
+      } as Record<string, string>
+    )[k];
+  }
 }

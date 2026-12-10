@@ -10,14 +10,23 @@ import { cfg } from '../../core/runtime';
   imports: [IconComponent],
   templateUrl: './recovery-modal.component.html',
   styleUrl: './recovery-modal.component.css',
-
 })
 export class RecoveryModalComponent {
   protected readonly health = inject(HealthService);
   protected readonly cfg = cfg;
   protected readonly busy = signal(false);
   protected readonly copied = signal(false);
-  protected label(s: ServiceState): string { return { up: 'ONLINE', down: 'UNREACHABLE', timeout: 'TIMEOUT', checking: 'CHECKING' }[s]; }
-  protected async retry(): Promise<void> { this.busy.set(true); await this.health.check(); this.busy.set(false); }
-  protected async copy(): Promise<void> { await navigator.clipboard?.writeText(this.health.diagnostics()); this.copied.set(true); setTimeout(() => this.copied.set(false), 1500); }
+  protected label(s: ServiceState): string {
+    return { up: 'ONLINE', down: 'UNREACHABLE', timeout: 'TIMEOUT', checking: 'CHECKING' }[s];
+  }
+  protected async retry(): Promise<void> {
+    this.busy.set(true);
+    await this.health.check();
+    this.busy.set(false);
+  }
+  protected async copy(): Promise<void> {
+    await navigator.clipboard?.writeText(this.health.diagnostics());
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 1500);
+  }
 }

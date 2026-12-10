@@ -12,26 +12,16 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
  *   --brand-image-filter
  */
 // routed on /public directory
-const LOGO_PATH = "/assets/SOURCIFY_Logo.svg" 
+const LOGO_PATH = '/assets/SOURCIFY_Logo.svg';
 
 @Component({
   selector: 'app-brand',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (logoAvailable()) {
-      <img
-        src="${LOGO_PATH}"
-        alt="Sourcify"
-        (error)="logoAvailable.set(false)"
-      />
+      <img src="${LOGO_PATH}" alt="Sourcify" (error)="logoAvailable.set(false)" />
     } @else {
-      <svg
-        width="26"
-        height="26"
-        viewBox="0 0 28 28"
-        fill="none"
-        aria-hidden="true"
-      >
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
         <path
           d="M14 2 3 8v12l11 6 11-6V8z"
           stroke="currentColor"
@@ -59,7 +49,7 @@ const LOGO_PATH = "/assets/SOURCIFY_Logo.svg"
       color: var(--brand-color, var(--ink));
 
       font-weight: 800;
-      letter-spacing: .14em;
+      letter-spacing: 0.14em;
       font-size: 15px;
       line-height: 1;
     }

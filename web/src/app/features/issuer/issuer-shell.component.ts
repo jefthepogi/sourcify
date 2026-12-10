@@ -11,7 +11,14 @@ import { RecoveryModalComponent } from './recovery-modal.component';
 @Component({
   selector: 'app-issuer-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, BrandComponent, RecoveryModalComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    IconComponent,
+    BrandComponent,
+    RecoveryModalComponent,
+  ],
   templateUrl: './issuer-shell.component.html',
   styleUrl: './issuer-shell.component.css',
 })
@@ -30,9 +37,19 @@ export class IssuerShellComponent implements OnInit {
     { path: 'issuers', label: 'Issuer access', icon: 'key-round' },
   ];
 
-  ngOnInit(): void { this.health.start(); void this.chain.restore(); }
+  ngOnInit(): void {
+    this.health.start();
+    void this.chain.restore();
+  }
 
-  protected initials(): string { return (this.chain.account() ?? '??').slice(2, 4).toUpperCase(); }
-  protected async pick(mode: 'dev' | 'injected', index = 0): Promise<void> { this.menuOpen.set(false); await this.chain.connect(mode, index); }
-  protected stateLabel(): string { return this.health.allUp() ? 'Healthy' : this.health.firstCheckDone() ? 'Degraded' : 'Checking'; }
+  protected initials(): string {
+    return (this.chain.account() ?? '??').slice(2, 4).toUpperCase();
+  }
+  protected async pick(mode: 'dev' | 'injected', index = 0): Promise<void> {
+    this.menuOpen.set(false);
+    await this.chain.connect(mode, index);
+  }
+  protected stateLabel(): string {
+    return this.health.allUp() ? 'Healthy' : this.health.firstCheckDone() ? 'Degraded' : 'Checking';
+  }
 }

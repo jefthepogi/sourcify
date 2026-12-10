@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ChainService } from '../../core/chain.service';
@@ -15,7 +23,6 @@ import { ProgressModalComponent } from './progress-modal.component';
 import { ReviewModalComponent } from './review-modal.component';
 import { FilePreviewComponent } from '../../core/file-preview.component';
 import { ISSUE_TYPES, IssueDraft, loadDraft, saveDraft } from './issuer-draft';
-
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DID_RE = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
@@ -70,7 +77,13 @@ export class IssueComponent {
   protected readonly draftSavedAt = signal<string | null>(null);
 
   // derived / async preview
-  protected readonly preview = signal<{ documentCID: string; metadataCID: string; gas: bigint | null; duplicate: boolean; manifest: CredentialManifest } | null>(null);
+  protected readonly preview = signal<{
+    documentCID: string;
+    metadataCID: string;
+    gas: bigint | null;
+    duplicate: boolean;
+    manifest: CredentialManifest;
+  } | null>(null);
   protected readonly previewError = signal<string | null>(null);
   protected readonly modal = signal<'none' | 'review' | 'progress'>('none');
   protected readonly prepared = signal<PreparedIssuance | null>(null);
@@ -78,13 +91,27 @@ export class IssueComponent {
 
   protected readonly errors = computed(() => {
     const e: Record<string, string> = {};
-    if (this.name().trim().length < 2) {e['name'] = 'Enter the recipient’s full name.';}
-    if (!EMAIL_RE.test(this.email().trim())) {e['email'] = 'Enter a valid e-mail address.';}
-    if (this.did().trim() && !DID_RE.test(this.did().trim())) {e['did'] = 'Use the form did:method:identifier.';}
-    if (this.program().trim().length < 2) {e['program'] = 'Enter the program or award.';}
-    if (!this.awardDate()) {e['awardDate'] = 'Choose the award date.';}
-    if (this.expiry() && new Date(this.expiry()).getTime() <= Date.now()) {e['expiry'] = 'Expiration must be in the future.';}
-    if (!this.file()) {e['file'] = 'Select the certificate file to anchor.';}
+    if (this.name().trim().length < 2) {
+      e['name'] = 'Enter the recipient’s full name.';
+    }
+    if (!EMAIL_RE.test(this.email().trim())) {
+      e['email'] = 'Enter a valid e-mail address.';
+    }
+    if (this.did().trim() && !DID_RE.test(this.did().trim())) {
+      e['did'] = 'Use the form did:method:identifier.';
+    }
+    if (this.program().trim().length < 2) {
+      e['program'] = 'Enter the program or award.';
+    }
+    if (!this.awardDate()) {
+      e['awardDate'] = 'Choose the award date.';
+    }
+    if (this.expiry() && new Date(this.expiry()).getTime() <= Date.now()) {
+      e['expiry'] = 'Expiration must be in the future.';
+    }
+    if (!this.file()) {
+      e['file'] = 'Select the certificate file to anchor.';
+    }
     return e;
   });
   protected readonly formValid = computed(() => Object.keys(this.errors()).length === 0);
@@ -99,7 +126,8 @@ export class IssueComponent {
   protected readonly passed = computed(() => this.checks().filter((c) => c.ok).length);
   protected readonly ready = computed(() => this.passed() === this.checks().length);
   protected readonly gasText = computed(() => {
-    const g = this.preview()?.gas; return g == null ? '—' : `${g.toLocaleString()} gas`;
+    const g = this.preview()?.gas;
+    return g == null ? '—' : `${g.toLocaleString()} gas`;
   });
 
   constructor() {
@@ -114,9 +142,25 @@ export class IssueComponent {
     });
     // Recompute CIDs, duplicate flag and gas whenever inputs or service health change.
     effect(() => {
-      const valid = this.formValid(); const hash = this.docHash(); const up = this.health.ipfsUp() && this.health.chainUp(); const role = this.chain.role();
-      this.name(); this.type(); this.did(); this.program(); this.awardDate(); this.expiry(); this.salt(); this.email();
-      untracked(() => { if (valid && hash && up && role !== 'none') {void this.refreshPreview();} else {this.preview.set(null);} });
+      const valid = this.formValid();
+      const hash = this.docHash();
+      const up = this.health.ipfsUp() && this.health.chainUp();
+      const role = this.chain.role();
+      this.name();
+      this.type();
+      this.did();
+      this.program();
+      this.awardDate();
+      this.expiry();
+      this.salt();
+      this.email();
+      untracked(() => {
+        if (valid && hash && up && role !== 'none') {
+          void this.refreshPreview();
+        } else {
+          this.preview.set(null);
+        }
+      });
     });
   }
 
@@ -129,18 +173,33 @@ export class IssueComponent {
   protected clearFile(): void {
     this.file.set(null);
     this.docHash.set('');
-  }  
+  }
 
-  protected input(sig: { set(v: string): void }, ev: Event): void { sig.set((ev.target as HTMLInputElement).value); }
+  protected input(sig: { set(v: string): void }, ev: Event): void {
+    sig.set((ev.target as HTMLInputElement).value);
+  }
 
   protected buildManifest(documentCID: string): CredentialManifest {
     const m: CredentialManifest = {
-      schema: SCHEMA_ID, docHash: this.docHash(), documentCID, issuer: this.chain.account() ?? '',
-      recipient: { name: this.name().trim(), ...(this.did().trim() ? { did: this.did().trim() } : {}) },
-      credential: { type: this.type(), program: this.program().trim(), awardDate: this.awardDate() },
+      schema: SCHEMA_ID,
+      docHash: this.docHash(),
+      documentCID,
+      issuer: this.chain.account() ?? '',
+      recipient: {
+        name: this.name().trim(),
+        ...(this.did().trim() ? { did: this.did().trim() } : {}),
+      },
+      credential: {
+        type: this.type(),
+        program: this.program().trim(),
+        awardDate: this.awardDate(),
+      },
       salt: this.salt(),
     };
-    const exp = this.expiresAt(); if (exp) {m.expiresAt = exp;}
+    const exp = this.expiresAt();
+    if (exp) {
+      m.expiresAt = exp;
+    }
     return m;
   }
 
@@ -153,7 +212,9 @@ export class IssueComponent {
     this.awardDate.set(d.awardDate);
     this.expiry.set(d.expiry);
   }
-  private expiresAt(): number { return this.expiry() ? Math.floor(new Date(this.expiry() + 'T23:59:59').getTime() / 1000) : 0; }
+  private expiresAt(): number {
+    return this.expiry() ? Math.floor(new Date(this.expiry() + 'T23:59:59').getTime() / 1000) : 0;
+  }
 
   private async refreshPreview(): Promise<void> {
     const seq = ++this.previewSeq;
@@ -161,22 +222,45 @@ export class IssueComponent {
       const file = this.file()!;
       const documentCID = (await this.ipfs.add(file, file.name, { onlyHash: true })).cid;
       const manifest = this.buildManifest(documentCID);
-      const metadataCID = (await this.ipfs.add(JSON.stringify(manifest), 'metadata.json', { onlyHash: true })).cid;
+      const metadataCID = (
+        await this.ipfs.add(JSON.stringify(manifest), 'metadata.json', { onlyHash: true })
+      ).cid;
       const existing = await this.registry.verify(this.docHash());
       const duplicate = existing.status !== 'notfound';
       let gas: bigint | null = null;
-      if (!duplicate) { try { gas = await this.registry.estimateIssue(this.docHash(), metadataCID, this.expiresAt()); } catch { gas = null; } }
-      if (seq === this.previewSeq) { this.preview.set({ documentCID, metadataCID, gas, duplicate, manifest }); this.previewError.set(null); }
+      if (!duplicate) {
+        try {
+          gas = await this.registry.estimateIssue(this.docHash(), metadataCID, this.expiresAt());
+        } catch {
+          gas = null;
+        }
+      }
+      if (seq === this.previewSeq) {
+        this.preview.set({ documentCID, metadataCID, gas, duplicate, manifest });
+        this.previewError.set(null);
+      }
     } catch (e: any) {
-      if (seq === this.previewSeq) { this.preview.set(null); this.previewError.set(e?.message ?? 'Preview failed'); }
-    } 
+      if (seq === this.previewSeq) {
+        this.preview.set(null);
+        this.previewError.set(e?.message ?? 'Preview failed');
+      }
+    }
   }
 
   protected openReview(): void {
     this.touched.set(true);
     const p = this.preview();
-    if (!this.ready() || !p) {return;}
-    this.prepared.set({ file: this.file()!, docHash: this.docHash(), manifest: p.manifest, expiresAt: this.expiresAt(), documentCID: p.documentCID, metadataCID: p.metadataCID });
+    if (!this.ready() || !p) {
+      return;
+    }
+    this.prepared.set({
+      file: this.file()!,
+      docHash: this.docHash(),
+      manifest: p.manifest,
+      expiresAt: this.expiresAt(),
+      documentCID: p.documentCID,
+      metadataCID: p.metadataCID,
+    });
     this.modal.set('review');
   }
   protected async sign(): Promise<void> {
@@ -187,15 +271,33 @@ export class IssueComponent {
   protected closeProgress(): void {
     const done = !!this.issuance.result();
     this.modal.set('none');
-    if (done) {this.resetForm();}
+    if (done) {
+      this.resetForm();
+    }
   }
   protected resetForm(): void {
-    this.name.set(''); this.email.set(''); this.did.set(''); this.program.set(''); this.expiry.set('');
-    this.file.set(null); this.docHash.set(''); this.salt.set(randomSalt()); this.touched.set(false); this.preview.set(null);
+    this.name.set('');
+    this.email.set('');
+    this.did.set('');
+    this.program.set('');
+    this.expiry.set('');
+    this.file.set(null);
+    this.docHash.set('');
+    this.salt.set(randomSalt());
+    this.touched.set(false);
+    this.preview.set(null);
   }
-  
-  protected err(k: string): string | null { return this.touched() ? (this.errors()[k] ?? null) : null; }
-  protected recent() { return this.ledger.entries().slice(0, 3); }
+
+  protected err(k: string): string | null {
+    return this.touched() ? (this.errors()[k] ?? null) : null;
+  }
+  protected recent() {
+    return this.ledger.entries().slice(0, 3);
+  }
   protected ago = formatAgo;
-  protected readonly loadRecent = effect(() => { if (this.health.chainUp()) {untracked(() => void this.ledger.refresh());} });
+  protected readonly loadRecent = effect(() => {
+    if (this.health.chainUp()) {
+      untracked(() => void this.ledger.refresh());
+    }
+  });
 }

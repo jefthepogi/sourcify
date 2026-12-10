@@ -6,7 +6,9 @@ const H = '0x' + 'a1'.repeat(32);
 describe('util', () => {
   it('extracts a docHash from a bare hash or a verification URL', () => {
     expect(extractDocHash(H)).toBe(H);
-    expect(extractDocHash(`https://sourcify.example/verify/${H.toUpperCase().replace('0X', '0x')}`)).toBe(H);
+    expect(
+      extractDocHash(`https://sourcify.example/verify/${H.toUpperCase().replace('0X', '0x')}`),
+    ).toBe(H);
   });
   it('rejects malformed hashes', () => {
     expect(extractDocHash('0x1234')).toBeNull();
@@ -22,7 +24,9 @@ describe('util', () => {
     expect(formatBytes(486 * 1024)).toBe('486 KB');
   });
   it('times out slow promises', async () => {
-    await expect(withTimeout(new Promise(() => undefined), 20)).rejects.toBeInstanceOf(TimeoutError);
+    await expect(withTimeout(new Promise(() => undefined), 20)).rejects.toBeInstanceOf(
+      TimeoutError,
+    );
     await expect(withTimeout(Promise.resolve(7), 20)).resolves.toBe(7);
   });
   it('classifies files for preview, falling back to the extension when the type is empty', () => {

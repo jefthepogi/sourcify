@@ -11,9 +11,8 @@ import { short } from '../../core/util';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IconComponent],
   templateUrl: './review-modal.component.html',
-  styleUrl: './review-modal.component.css'
+  styleUrl: './review-modal.component.css',
 })
-
 export class ReviewModalComponent {
   readonly data = input.required<PreparedIssuance>();
   readonly gas = input<bigint | null>(null);
