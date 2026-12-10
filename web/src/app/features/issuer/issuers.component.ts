@@ -11,7 +11,6 @@ import { short } from '../../core/util';
 @Component({
   selector: 'app-issuers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
   template: './issuers.component.ts',
   styleUrl: './issuers.component.css',
 })
