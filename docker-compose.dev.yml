@@ -11,7 +11,7 @@ services:
       - --http.addr=0.0.0.0
       - --http.port=8545
       - --http.api=eth,net,web3
-      - --http.corsdomain=http://127.0.0.1:4200,http://localhost:4200
+      - --http.corsdomain=http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:4201,http://localhost:4201
       - --http.vhosts=*
     ports:
       - "7545:8545"

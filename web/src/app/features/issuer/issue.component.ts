@@ -260,6 +260,8 @@ export class IssueComponent {
       expiresAt: this.expiresAt(),
       documentCID: p.documentCID,
       metadataCID: p.metadataCID,
+      // Capture the estimate shown in the review interface.
+      previewGasEstimate: p.gas,
     });
     this.modal.set('review');
   }

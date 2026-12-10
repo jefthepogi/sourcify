@@ -17,7 +17,8 @@
       "architect": {
         "build": {
           "builder": "@angular/build:application",
-          "options": {
+          "options": {  
+            "define": { "SOURCIFY_MODE": "'development'" },
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "assets": [
@@ -38,6 +39,9 @@
             "allowedCommonJsDependencies": ["qrcode", "jsqr"]
           },
           "configurations": {
+            "persistent": { "optimization": false, "extractLicenses": false, "sourceMap": true,
+                "define": { "SOURCIFY_MODE": "'persistent'" } 
+            },
             "production": {
               "budgets": [
                 {
@@ -69,7 +73,8 @@
             },
             "development": {
               "buildTarget": "web:build:development"
-            }
+            },
+            "persistent": { "buildTarget": "web:build:persistent" }
           },
           "defaultConfiguration": "development"
         },

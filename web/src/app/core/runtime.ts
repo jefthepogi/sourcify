@@ -29,10 +29,13 @@ export const cfg: RuntimeConfig = {
 
 export const SCHEMA_ID = 'sourcify.credential.v1';
 export let deployment: Deployment | null = null;
+declare const SOURCIFY_MODE: 'development' | 'persistent' | undefined;
+const MODE = typeof SOURCIFY_MODE === 'undefined' ? 'development' : SOURCIFY_MODE;
+
 
 export async function loadRuntime(): Promise<void> {
   try {
-    const res = await fetch('config.json', { cache: 'no-store' });
+    const res = await fetch(`config.${MODE}.json`, { cache: 'no-store' });
     if (res.ok) {
       Object.assign(cfg, await res.json());
     }
@@ -40,7 +43,7 @@ export async function loadRuntime(): Promise<void> {
     /* defaults apply */
   }
   try {
-    const res = await fetch('deployment/deployment.json', { cache: 'no-store' });
+    const res = await fetch(`deployment/${MODE}.json`, { cache: 'no-store' });
     if (res.ok) {
       const json = await res.json();
       if (json?.address && Array.isArray(json?.abi)) {

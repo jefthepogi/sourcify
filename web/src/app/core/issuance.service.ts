@@ -21,6 +21,7 @@ export interface PreparedIssuance {
   expiresAt: number;
   documentCID: string;
   metadataCID: string;
+  previewGasEstimate: bigint | null;
 }
 export interface IssuanceResult {
   docHash: string;
@@ -124,8 +125,8 @@ export class IssuanceService {
     const timer = setInterval(() => this.elapsedMs.set(performance.now() - t0), 100);
     try {
       await this.pinStep(p);
-      const tx = await this.signStep(p);
-      const receipt = await this.mintStep(tx);
+      const { tx,  estimatedGas } = await this.signStep(p);
+      const receipt = await this.mintStep(tx, estimatedGas);
       await this.confirmStep(p, tx.hash, receipt.blockNumber);
     } catch (e) {
       this.fail(e);
@@ -143,7 +144,7 @@ export class IssuanceService {
   }
 
   private async pinStep(p: PreparedIssuance): Promise<void> {
-    const current_step = 'sign';
+    const current_step = 'pin';
     this.enter(current_step, 'Pinning the certificate file and metadata manifest…');
     const doc = await this.ipfs.add(p.file, p.file.name);
     const meta = await this.ipfs.add(JSON.stringify(p.manifest), 'metadata.json');
@@ -161,33 +162,75 @@ export class IssuanceService {
     });
   }
 
-  private async signStep(p: PreparedIssuance): Promise<Tx> {
+  private async signStep(p: PreparedIssuance): Promise<{tx: Tx; estimatedGas: bigint }> {
     const current_step = 'sign';
     const prompt =
       this.chain.mode() === 'injected'
         ? 'Confirm the transaction in MetaMask.'
         : 'Signing with the local development account…';
-    this.enter(current_step, prompt);
+    this.enter(current_step, prompt + ' Estimating gas and preparing transaction...');
 
-    const tx = await this.registry.issue(p.docHash, p.metadataCID, p.expiresAt);
-    this.note(`signed by ${this.chain.account()} → ${tx.hash}`);
+    // Record the estimate originally shown in the review screen.
+    this.note(
+      `GAS_PREVIEW: ${p.previewGasEstimate?.toString() ?? 'unavailable'}`
+    );
+    const estimatedGas = await this.registry.estimateIssue(
+      p.docHash, 
+      p.metadataCID, 
+      p.expiresAt
+    );
+    this.note(`GAS_ESTIMATE: ${estimatedGas.toString()}`);
+    
+    const tx = await this.registry.issue(
+      p.docHash, 
+      p.metadataCID, 
+      p.expiresAt
+    );
+    this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash} | gasLimit=${estimatedGas.toString()}`);
+
     this.setStep(current_step, {
       state: 'done',
       detail: `Signature accepted by ${short(this.chain.account(), 6, 4)} at ${fmtTime(new Date())}.`,
       evidence: `tx: ${short(tx.hash, 10, 4)}`,
     });
-    return tx;
+    return { tx, estimatedGas };
   }
 
-  private async mintStep(tx: Tx) {
+  private async mintStep(tx: Tx, estimatedGas: bigint) {
     this.enter('mint', 'Transaction broadcast. Waiting for one block confirmation.');
     this.setStep('mint', { evidence: `tx: ${short(tx.hash, 10, 4)} · pending` });
 
     const receipt = await tx.wait(1);
+
     if (!receipt || receipt.status !== 1) {
       throw new Error('The transaction was mined but reverted.');
     }
-    this.note(`mined in block ${receipt.blockNumber}, gas ${receipt.gasUsed}`);
+
+    const actualGas = receipt.gasUsed; // the primary measurement of actual gas consumption.
+    const difference = actualGas - estimatedGas;
+    const absoluteDifference = difference < 0n ? -difference : difference;
+
+    // Calculate percentage difference without converting gas values into JavaScript numbers.
+    const percentage = estimatedGas > 0n
+      ? absoluteDifference * 10000n / estimatedGas
+      : 0n;
+    const percentageText = `${percentage / 100n}.${(percentage % 100n)
+      .toString()
+      .padStart(2, '0')}%`;
+    const comparison = difference === 0n
+      ? 'MATCH'
+      : difference > 0n
+        ? 'ACTUAL ABOVE ESTIMATE'
+        : 'ACTUAL BELOW ESTIMATE';
+
+    this.note(`GAS_ACTUAL: ${actualGas.toString()}`);
+    this.note(
+      `GAS_COMPARISON: ${comparison} | ` +
+      `Difference: ${absoluteDifference.toString()} | ` +
+      `${percentageText}`
+    );
+
+    this.note(`BLOCK: ${receipt.blockNumber}`);
     this.setStep('mint', {
       state: 'done',
       detail: 'Block confirmation received.',

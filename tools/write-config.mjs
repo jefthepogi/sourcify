@@ -61,7 +61,7 @@ const cfg = {
 };
 
 const outputDir = join(e.root, 'web', 'public');
-const outputFile = join(outputDir, 'config.json');
+const outputFile = join(outputDir, `config.${mode}.json`);
 
 mkdirSync(outputDir, { recursive: true });
 

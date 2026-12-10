@@ -165,7 +165,7 @@ await checkPort(
 
 await checkPort(
   'web dev server',
-  env.ports.web
+  env.ports.webPort
 );
 
 // Docker is only required for persistent mode.

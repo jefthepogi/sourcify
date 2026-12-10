@@ -6,4 +6,4 @@ contracts/artifacts/
 .ipfs-mock/
 *.log
 .env
-web/public/config.json
+web/public/config.*.json

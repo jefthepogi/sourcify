@@ -14,8 +14,11 @@ const webDir = join(ROOT, 'web');
 const require = createRequire(import.meta.url);
 const e = require('./load-env.cjs');
 
-const RPC = `${e.rpcUrl("persistent")}`;
+const mode = "persistent"
+const RPC = `${e.rpcUrl(mode)}`;
 const IPFS = `http://127.0.0.1:${e.ports.ipfsApi}`;
+const WEB_PORT = e.webPort(mode);
+const ngCli = join(webDir, 'node_modules', '@angular', 'cli', 'bin', 'ng.js');
 
 const procs = [];
 
@@ -326,15 +329,13 @@ if (process.env.SEED !== '0') {
 
 /* 7. Frontend */
 console.log('\n🚀 Starting web client...');
+run('web', process.execPath,
+  [ngCli, 'serve', '--host', '127.0.0.1', '--port', String(WEB_PORT), '--configuration', 'persistent'],
+  { cwd: webDir });
 
-npmRun(
-  'web',
-  webDir,
-  'start'
-);
 
 console.log(
   `\nSourcify persistent environment is running → ` +
-  `Issuer: http://127.0.0.1:${e.ports.web}/issuer   ` +
-  `Verifier: http://127.0.0.1:${e.ports.web}/verify\n`
+  `Issuer: ${WEB_PORT}/issuer   ` +
+  `Verifier: :${WEB_PORT}/verify\n`
 );
