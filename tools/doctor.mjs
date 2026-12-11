@@ -144,12 +144,20 @@ if (mode === 'development' || mode === 'all') {
     'development RPC',
     env.ports.development_rpc
   );
+  await checkPort(
+    'development web server',
+    env.ports.development_web
+  );
 }
 
 if (mode === 'persistent' || mode === 'all') {
   await checkPort(
     'persistent RPC',
     env.ports.persistent_rpc
+  );
+  await checkPort(
+    'persistent web server',
+    env.ports.persistent_web
   );
 }
 
@@ -161,11 +169,6 @@ await checkPort(
 await checkPort(
   'IPFS gateway',
   env.ports.gateway
-);
-
-await checkPort(
-  'web dev server',
-  env.ports.webPort
 );
 
 // Docker is only required for persistent mode.

@@ -217,7 +217,8 @@ export class IssuanceService {
     const percentageText = `${percentage / 100n}.${(percentage % 100n)
       .toString()
       .padStart(2, '0')}%`;
-    const comparison = difference === 0n
+    const comparison = 
+      difference === 0n
       ? 'MATCH'
       : difference > 0n
         ? 'ACTUAL ABOVE ESTIMATE'

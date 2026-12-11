@@ -33,12 +33,13 @@ const targets = [
   'web/dist',
   'web/.angular',
   'web/public/deployment/development.json',
-  'web/public/config.json',
+  'web/public/config.development.json',
 ];
 
 if (persistent) {
   targets.push(
-    'web/public/deployment/persistent.json'
+    'web/public/deployment/persistent.json',
+    'web/public/config.persistent.json'
   );
 }
 

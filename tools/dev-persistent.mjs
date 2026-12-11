@@ -18,6 +18,7 @@ const mode = "persistent"
 const RPC = `${e.rpcUrl(mode)}`;
 const IPFS = `http://127.0.0.1:${e.ports.ipfsApi}`;
 const WEB_PORT = e.webPort(mode);
+const WEB_URL = e.webUrl(mode);
 const ngCli = join(webDir, 'node_modules', '@angular', 'cli', 'bin', 'ng.js');
 
 const procs = [];
@@ -336,6 +337,6 @@ run('web', process.execPath,
 
 console.log(
   `\nSourcify persistent environment is running → ` +
-  `Issuer: ${WEB_PORT}/issuer   ` +
-  `Verifier: :${WEB_PORT}/verify\n`
+  `Issuer: ${WEB_URL}/issuer   ` +
+  `Verifier: :${WEB_URL}/verify\n`
 );

@@ -32,7 +32,6 @@ export let deployment: Deployment | null = null;
 declare const SOURCIFY_MODE: 'development' | 'persistent' | undefined;
 const MODE = typeof SOURCIFY_MODE === 'undefined' ? 'development' : SOURCIFY_MODE;
 
-
 export async function loadRuntime(): Promise<void> {
   try {
     const res = await fetch(`config.${MODE}.json`, { cache: 'no-store' });
