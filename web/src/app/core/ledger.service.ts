@@ -25,7 +25,7 @@ export class LedgerService {
       const logs = await this.registry.issuedLogs();
       const entries = await Promise.all(
         logs.map(async (l): Promise<LedgerEntry> => ({
-          ...(await this.registry.verify(l.args['docHash'])),
+          ...(await this.registry.verify(l.args['docHash'], l)),
           blockNumber: l.blockNumber,
           txHash: l.transactionHash,
           manifest: await this.manifest(l.args['metadataCID']),

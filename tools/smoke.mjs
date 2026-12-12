@@ -1016,7 +1016,6 @@ async function main() {
 
       const [
         status,
-        certificate,
       ] =
         await registry.verify(
           hash
@@ -1038,17 +1037,29 @@ async function main() {
         );
       }
 
+      // The CID is no longer stored on-chain (one storage slot per
+      // certificate); it is published in the CertificateIssued event.
+      const issuedLogs =
+        await registry.queryFilter(
+          registry.filters.CertificateIssued(
+            hash
+          )
+        );
+
+      const metadataCID =
+        issuedLogs[0]?.args?.metadataCID;
+
       if (
-        !certificate.metadataCID
+        !metadataCID
       ) {
         throw new Error(
-          `${entry.name}: registry returned no metadata CID`
+          `${entry.name}: no CertificateIssued event with a metadata CID`
         );
       }
 
       const response =
         await fetch(
-          `${GATEWAY}/${certificate.metadataCID}`
+          `${GATEWAY}/${metadataCID}`
         );
 
       if (
@@ -1074,7 +1085,7 @@ async function main() {
 
       rows.push([
         hash,
-        certificate.metadataCID,
+        metadataCID,
         actualStatus,
       ]);
 

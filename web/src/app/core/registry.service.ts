@@ -4,6 +4,9 @@ import { ChainService } from './chain.service';
 import { AuditEvent, STATUS_BY_INDEX, VerifyResult } from './models';
 import { deployment } from './runtime';
 
+/** Index of Status.NotFound in the contract's Status enum. */
+const NOT_FOUND = 0;
+
 @Injectable({ providedIn: 'root' })
 export class RegistryService {
   private readonly chain = inject(ChainService);
@@ -30,18 +33,53 @@ export class RegistryService {
     return this.read().connect(signer) as Contract;
   }
 
-  async verify(docHash: string): Promise<VerifyResult> {
-    const [status, cert, label] = await this.read()['verify'](docHash);
+  /**
+   * The contract stores only { issuer, expiresAt, revoked } to keep issuance cheap. The metadata CID
+   * and the issue/revoke times are rebuilt here from the CertificateIssued / CertificateRevoked events
+   * (their block timestamps are the issue and revoke times). Pass `issuedLog` when the caller already
+   * holds it, e.g. the ledger, to avoid one extra log query per row.
+   */
+  async verify(docHash: string, issuedLog?: EventLog): Promise<VerifyResult> {
+    const contract = this.read();
+    const [status, cert, label] = await contract['verify'](docHash);
+    const statusIndex = Number(status);
+
+    let metadataCID = '';
+    let issuedAt = 0;
+    let revokedAt = 0;
+
+    if (statusIndex !== NOT_FOUND) {
+      const issued = issuedLog ?? (await this.firstLog(contract, 'CertificateIssued', docHash));
+      if (issued) {
+        metadataCID = issued.args['metadataCID'];
+        issuedAt = await this.blockTime(issued.blockNumber);
+      }
+      if (cert.revoked) {
+        const revoked = await this.firstLog(contract, 'CertificateRevoked', docHash);
+        if (revoked) {
+          revokedAt = await this.blockTime(revoked.blockNumber);
+        }
+      }
+    }
+
     return {
-      status: STATUS_BY_INDEX[Number(status)],
+      status: STATUS_BY_INDEX[statusIndex],
       docHash,
       issuer: cert.issuer,
       issuerLabel: label,
-      issuedAt: Number(cert.issuedAt),
+      issuedAt,
       expiresAt: Number(cert.expiresAt),
-      revokedAt: Number(cert.revokedAt),
-      metadataCID: cert.metadataCID,
+      revokedAt,
+      metadataCID,
     };
+  }
+
+  private async firstLog(contract: Contract, eventName: string, docHash: string): Promise<EventLog | null> {
+    const logs = await contract.queryFilter(
+      contract.filters[eventName](docHash),
+      deployment?.deployedAtBlock ?? 0,
+    );
+    return (logs[0] as EventLog | undefined) ?? null;
   }
 
   estimateIssue(docHash: string, cid: string, expiresAt: number): Promise<bigint> {
