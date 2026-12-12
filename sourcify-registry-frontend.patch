@@ -1,0 +1,768 @@
+diff --git a/contracts/contracts/SourcifyRegistry.sol b/contracts/contracts/SourcifyRegistry.sol
+--- a/contracts/contracts/SourcifyRegistry.sol
++++ b/contracts/contracts/SourcifyRegistry.sol
+@@ -16,3 +16,4 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+     bytes32 public constant ISSUER_ROLE = keccak256("ISSUER_ROLE");
+     uint256 private constant MAX_CID_LENGTH = 128;
+     uint256 private constant MAX_NAME_LENGTH = 96;
++    uint256 private constant MAX_REVOCATION_REASON_BYTES = 280;
+@@ -38,5 +39,4 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+     }
+ 
+     mapping(bytes32 docHash => Certificate) private _certificates;
+-    mapping(bytes32 docHash => bool) private _certificateExists;
+     mapping(address issuer => string name) private _issuerNames;
+@@ -58,3 +58,4 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+     error UnknownCertificate(bytes32 docHash);
+     error AlreadyRevoked(bytes32 docHash);
+     error NotAllowedToRevoke();
++    error InvalidRevocationReason();
+@@ -104,11 +105,10 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+         if (docHash == bytes32(0)) revert InvalidDocHash();
+         uint256 len = bytes(metadataCID).length;
+         if (len == 0 || len > MAX_CID_LENGTH) revert InvalidCID();
+-        if (_certificateExists[docHash]) revert AlreadyRegistered(docHash);
++        // A valid issuer can never be address(0), so the stored issuer is also the existence sentinel.
++        if (_certificates[docHash].issuer != address(0)) revert AlreadyRegistered(docHash);
+         if (expiresAt != 0 && expiresAt <= block.timestamp) revert InvalidExpiry();
+ 
+-        _certificateExists[docHash] = true;
+-
+         _certificates[docHash] = Certificate({
+             issuer: msg.sender,
+             issuedAt: uint64(block.timestamp),
+@@ -122,8 +122,9 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+     function revokeCertificate(bytes32 docHash, string calldata reason) external {
+         Certificate storage cert = _certificates[docHash];
+-        if (!_certificateExists[docHash]) revert UnknownCertificate(docHash);
++        if (cert.issuer == address(0)) revert UnknownCertificate(docHash);
+         if (cert.revokedAt != 0) revert AlreadyRevoked(docHash);
+         if (msg.sender != cert.issuer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotAllowedToRevoke();
++        if (bytes(reason).length > MAX_REVOCATION_REASON_BYTES) revert InvalidRevocationReason();
+ 
+         cert.revokedAt = uint64(block.timestamp);
+         emit CertificateRevoked(docHash, msg.sender, reason);
+@@ -140,6 +141,6 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
+         string memory issuerLabel
+     ) external view returns (Status status, Certificate memory certificate, string memory issuerLabel) {
+         certificate = _certificates[docHash];
+-        if (!_certificateExists[docHash]) {
++        if (certificate.issuer == address(0)) {
+             return (Status.NotFound, certificate, "");
+         }   
+diff --git a/contracts/test/SourcifyRegistry.test.js b/contracts/test/SourcifyRegistry.test.js
+--- a/contracts/test/SourcifyRegistry.test.js
++++ b/contracts/test/SourcifyRegistry.test.js
+@@ -100,6 +100,14 @@ describe("SourcifyRegistry", () => {
+       expect((await registry.verify(h))[0]).to.equal(Status.Revoked);
+     });
+ 
++    it("rejects revocation reasons longer than 280 UTF-8 bytes", async () => {
++      const { registry, issuer } = await loadFixture(deploy);
++      const h = hashOf("rev-reason-limit");
++      await registry.connect(issuer).issueCertificate(h, CID, 0);
++      await expect(registry.connect(issuer).revokeCertificate(h, "x".repeat(281)))
++        .to.be.revertedWithCustomError(registry, "InvalidRevocationReason");
++    });
++
+     it("rejects unknown and repeat revocations, and a revoked hash cannot be re-registered", async () => {
+       const { registry, issuer } = await loadFixture(deploy);
+       const h = hashOf("rev-4");
+diff --git a/web/src/app/core/registry.service.ts b/web/src/app/core/registry.service.ts
+--- a/web/src/app/core/registry.service.ts
++++ b/web/src/app/core/registry.service.ts
+@@ -43,9 +43,99 @@ export class RegistryService {
+   issue(docHash: string, cid: string, expiresAt: number): Promise<ContractTransactionResponse> {
+     return this.write()['issueCertificate'](docHash, cid, expiresAt);
+   }
+-  revoke(docHash: string, reason: string): Promise<ContractTransactionResponse> {
+-    return this.write()['revokeCertificate'](docHash, reason);
++  async revoke(docHash: string, reason: string): Promise<ContractTransactionResponse> {
++    const contract = this.write();
++    // Simulate first so permission, unknown-record, and already-revoked errors appear
++    // before the wallet opens. The mined transaction is still checked by the caller.
++    await contract['revokeCertificate'].staticCall(docHash, reason);
++    return contract['revokeCertificate'](docHash, reason);
++  }
++
++  /** Convert wallet, RPC, and registry custom errors into messages suitable for the UI. */
++  explainError(error: unknown, action = 'transaction'): string {
++    const err = (error ?? {}) as {
++      code?: string | number;
++      shortMessage?: string;
++      message?: string;
++      reason?: string;
++    };
++    const code = String(err.code ?? '');
++    const nestedCode = (error as any)?.info?.error?.code;
++
++    if (code === 'ACTION_REJECTED' || code === '4001' || nestedCode === 4001) {
++      return 'The wallet request was rejected. No transaction was submitted.';
++    }
++    if (code === 'INSUFFICIENT_FUNDS') {
++      return 'The connected wallet does not have enough native currency to pay the transaction fee.';
++    }
++
++    const revertData = this.extractRevertData(error);
++    if (revertData) {
++      try {
++        const parsed = this.read().interface.parseError(revertData);
++        if (parsed) {
++          const messages: Record<string, string> = {
++            NotIssuer: 'This wallet is not authorized to issue credentials. Connect an authorized issuer wallet.',
++            InvalidDocHash: 'The document hash is invalid. Re-select the final certificate file and try again.',
++            InvalidCID: 'The metadata CID is invalid. Check IPFS pinning and retry.',
++            InvalidExpiry: 'The expiration date must be later than the current blockchain time.',
++            AlreadyRegistered: 'A credential with this document hash is already registered. A different document hash is required.',
++            UnknownCertificate: 'This credential was not found in the registry. Refresh the ledger and try again.',
++            AlreadyRevoked: 'This credential has already been revoked.',
++            NotAllowedToRevoke: 'Only the original issuer or the contract owner can revoke this credential.',
++            InvalidRevocationReason: 'The revocation reason is too long. Keep it to 280 UTF-8 bytes or fewer.',
++            InvalidName: 'The issuer address or institution name is invalid.',
++            AccessControlUnauthorizedAccount: 'This wallet does not have permission for this action. Connect the contract owner account.',
++          };
++          if (messages[parsed.name]) return messages[parsed.name];
++        }
++      } catch {
++        // The error may come from a different contract or an older deployment ABI.
++      }
++    }
++
++    const raw = err.shortMessage ?? err.reason ?? err.message ?? '';
++    const lower = raw.toLowerCase();
++    if (
++      ['NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT'].includes(code) ||
++      /failed to fetch|network error|econnrefused|could not detect network|connection refused/.test(lower)
++    ) {
++      return 'The blockchain RPC is unreachable. Check that the selected local chain is running and that the wallet is connected to the configured network.';
++    }
++    if (/nonce too low|nonce has already been used/.test(lower)) {
++      return 'The wallet transaction nonce is out of date. Refresh the wallet connection and retry.';
++    }
++    if (/insufficient funds/.test(lower)) {
++      return 'The connected wallet does not have enough native currency to pay the transaction fee.';
++    }
++    if (raw && !/execution reverted|missing revert data|call exception/i.test(raw)) {
++      return raw;
++    }
++    return `Could not complete the ${action}. Check the connected wallet, permissions, and network, then retry.`;
++  }
++
++  private extractRevertData(value: unknown, depth = 0): string | null {
++    if (depth > 4 || value == null) return null;
++    if (typeof value === 'string') {
++      if (/^0x[0-9a-f]{8,}$/i.test(value)) return value;
++      if (value.startsWith('{')) {
++        try {
++          return this.extractRevertData(JSON.parse(value), depth + 1);
++        } catch {
++          return null;
++        }
++      }
++      return null;
++    }
++    if (typeof value === 'object') {
++      const record = value as Record<string, unknown>;
++      for (const key of ['data', 'error', 'info', 'cause']) {
++        const found = this.extractRevertData(record[key], depth + 1);
++        if (found) return found;
++      }
++    }
++    return null;
+   }
+   authorizeIssuer(address: string, name: string): Promise<ContractTransactionResponse> {
+     return this.write()['authorizeIssuer'](address, name);
+   }
+diff --git a/web/src/app/core/issuance.service.ts b/web/src/app/core/issuance.service.ts
+--- a/web/src/app/core/issuance.service.ts
++++ b/web/src/app/core/issuance.service.ts
+@@ -43,18 +43,4 @@ export interface IssuanceResult {
+   verifyUrl: string;
+ }
+ 
+ type Tx = Awaited<ReturnType<RegistryService['issue']>>;
+-interface WalletError {
+-  code?: string | number;
+-  shortMessage?: string;
+-  message?: string;
+-  info?: { error?: { code?: number } };
+-}
+-function userMessage(e: unknown): string {
+-  const err = (e ?? {}) as WalletError;
+-  const rejected = err.code === 'ACTION_REJECTED' || err.info?.error?.code === 4001;
+-  if (rejected) {
+-    return 'Signature rejected. Nothing was submitted to the chain.';
+-  }
+-  return err.shortMessage ?? err.message ?? 'Unexpected error';
+-}
+@@ -114,7 +99,7 @@ export class IssuanceService {
+   }
+ 
+   private fail(e: unknown): void {
+-    const msg = userMessage(e);
++    const msg = this.registry.explainError(e, 'credential issuance');
+     this.setStep(this.currentStep, { state: 'failed', detail: msg });
+     this.error.set(msg);
+     this.note(`ERROR ${msg}`);
+@@ -173,6 +158,7 @@ export class IssuanceService {
+       p.expiresAt
+     );
+-    this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash} | gasLimit=${estimatedGas.toString()}`);
++    this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash}`);
++    this.note(`GAS_TX_LIMIT: ${tx.gasLimit.toString()}`);
+ 
+     this.setStep(current_step, {
+       state: 'done',
+diff --git a/web/src/app/features/issuer/confirm-modal.component.ts b/web/src/app/features/issuer/confirm-modal.component.ts
+new file mode 100644
+--- /dev/null
++++ b/web/src/app/features/issuer/confirm-modal.component.ts
+@@ -0,0 +1,33 @@
++import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
++import { IconComponent } from '../../core/icon.component';
++
++/** Reusable confirmation dialog for destructive issuer actions. */
++@Component({
++  selector: 'app-confirm-modal',
++  changeDetection: ChangeDetectionStrategy.OnPush,
++  imports: [IconComponent],
++  templateUrl: './confirm-modal.component.html',
++  styleUrl: './confirm-modal.component.css',
++})
++export class ConfirmModalComponent {
++  readonly eyebrow = input('Confirmation required');
++  readonly title = input.required<string>();
++  readonly description = input.required<string>();
++  readonly target = input.required<string>();
++  readonly detail = input<string | null>(null);
++  readonly showReason = input(false);
++  readonly reason = input('');
++  readonly busy = input(false);
++  readonly error = input<string | null>(null);
++  readonly confirmLabel = input('Confirm');
++  readonly confirmIcon = input('shield-alert');
++  readonly cancelled = output<void>();
++  readonly confirmed = output<void>();
++  readonly reasonChange = output<string>();
++  protected readonly reasonBytes = computed(() => new TextEncoder().encode(this.reason()).length);
++
++  protected dismiss(): void {
++    if (!this.busy()) this.cancelled.emit();
++  }
++}
++
+diff --git a/web/src/app/features/issuer/confirm-modal.component.html b/web/src/app/features/issuer/confirm-modal.component.html
+new file mode 100644
+--- /dev/null
++++ b/web/src/app/features/issuer/confirm-modal.component.html
+@@ -0,0 +1,63 @@
++<div class="scrim" role="presentation" tabindex="-1" (click)="dismiss()" (keydown.escape)="dismiss()">
++  <section
++    class="modal confirm-modal"
++    role="alertdialog"
++    aria-modal="true"
++    aria-labelledby="confirm-title"
++    aria-describedby="confirm-description"
++    (click)="$event.stopPropagation()"
++  >
++    <div class="head">
++      <span class="si"><app-icon name="shield-alert" [size]="21" /></span>
++      <div>
++        <small class="upper">{{ eyebrow() }}</small>
++        <h2 id="confirm-title">{{ title() }}</h2>
++      </div>
++      <button class="x" (click)="dismiss()" [disabled]="busy()" aria-label="Close">
++        <app-icon name="x" [size]="15" />
++      </button>
++    </div>
++    <div class="body">
++      <p id="confirm-description">{{ description() }}</p>
++      <div class="target">
++        <b>{{ target() }}</b>
++        @if (detail()) {
++          <small class="mono">{{ detail() }}</small>
++        }
++      </div>
++      @if (showReason()) {
++        <label for="confirm-reason">Revocation reason <span>Optional</span></label>
++        <textarea
++          id="confirm-reason"
++          rows="4"
++          maxlength="280"
++          placeholder="Briefly explain why this credential is being revoked…"
++          [value]="reason()"
++          [disabled]="busy()"
++          (input)="reasonChange.emit($any($event.target).value)"
++        ></textarea>
++        <small class="counter" [class.over]="reasonBytes() > 280">{{ reasonBytes() }} / 280 UTF-8 bytes</small>
++        @if (reasonBytes() > 280) {
++          <p class="error" role="alert">The reason must be 280 UTF-8 bytes or fewer.</p>
++        }
++      }
++      @if (error()) {
++        <p class="error" role="alert"><app-icon name="alert-circle" [size]="15" />{{ error() }}</p>
++      }
++    </div>
++    <div class="footer">
++      <button class="btn" (click)="dismiss()" [disabled]="busy()">Cancel</button>
++      <button
++        class="btn btn-primary danger"
++        (click)="confirmed.emit()"
++        [disabled]="busy() || (showReason() && reasonBytes() > 280)"
++      >
++        @if (busy()) {
++          <app-icon name="loader-circle" [size]="15" />Waiting for confirmation…
++        } @else {
++          <app-icon [name]="confirmIcon()" [size]="15" />{{ confirmLabel() }}
++        }
++      </button>
++    </div>
++  </section>
++</div>
+diff --git a/web/src/app/features/issuer/confirm-modal.component.css b/web/src/app/features/issuer/confirm-modal.component.css
+new file mode 100644
+--- /dev/null
++++ b/web/src/app/features/issuer/confirm-modal.component.css
+@@ -0,0 +1,144 @@
++.confirm-modal {
++  max-width: 520px;
++}
++.head {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  padding: 18px 22px;
++  background: var(--surface-2);
++  border-bottom: 1px solid var(--line);
++}
++.head > div {
++  flex: 1;
++  min-width: 0;
++}
++.si {
++  width: 38px;
++  height: 38px;
++  display: grid;
++  place-items: center;
++  flex: none;
++  color: var(--bad);
++  background: var(--bad-soft);
++  border-radius: 8px;
++}
++.head small {
++  color: var(--bad);
++  font-size: 9px;
++}
++.head h2 {
++  margin: 2px 0 0;
++  font-size: 19px;
++  font-weight: 500;
++}
++.x {
++  width: 32px;
++  height: 32px;
++  display: grid;
++  place-items: center;
++  border: 1px solid var(--line);
++  border-radius: 8px;
++  background: #fff;
++}
++.x:disabled {
++  opacity: 0.5;
++  cursor: not-allowed;
++}
++.body {
++  display: flex;
++  flex-direction: column;
++  gap: 10px;
++  padding: 18px 22px;
++}
++.body > p {
++  margin: 0;
++  color: var(--ink-2);
++  font-size: 12px;
++  line-height: 1.5;
++}
++.target {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  min-width: 0;
++  padding: 12px;
++  border: 1px solid var(--line);
++  border-radius: 8px;
++  background: var(--surface-2);
++}
++.target b {
++  font-size: 13px;
++  font-weight: 600;
++}
++.target small {
++  color: var(--ink-3);
++  overflow-wrap: anywhere;
++  font-size: 10px;
++}
++.body label {
++  display: flex;
++  justify-content: space-between;
++  color: var(--ink-2);
++  font-size: 12px;
++}
++.body label span,
++.counter {
++  color: var(--ink-4);
++  font-size: 10px;
++}
++.body textarea {
++  width: 100%;
++  min-height: 94px;
++  resize: vertical;
++  padding: 10px 12px;
++  border: 1px solid var(--line-strong);
++  border-radius: 8px;
++  outline: 0;
++  font: 12px/1.45 var(--font);
++}
++.body textarea:focus {
++  border-color: var(--primary);
++  box-shadow: 0 0 0 3px rgba(32, 87, 212, 0.12);
++}
++.counter {
++  text-align: right;
++}
++.counter.over,
++.error {
++  color: var(--bad);
++}
++.error {
++  display: flex;
++  align-items: flex-start;
++  gap: 7px;
++  margin: 0;
++  padding: 10px 12px;
++  background: var(--bad-soft);
++  border-radius: 7px;
++  font-size: 11px;
++  line-height: 1.4;
++}
++.footer {
++  display: flex;
++  justify-content: flex-end;
++  gap: 9px;
++  padding: 14px 22px;
++  background: var(--surface-2);
++  border-top: 1px solid var(--line);
++}
++.danger {
++  background: var(--bad);
++  border-color: var(--bad);
++}
++.danger:hover:not(:disabled) {
++  background: var(--bad-ink);
++}
++@media (max-width: 520px) {
++  .footer {
++    flex-direction: column-reverse;
++  }
++  .footer .btn {
++    width: 100%;
++  }
++}
+diff --git a/web/src/app/features/issuer/ledger.component.ts b/web/src/app/features/issuer/ledger.component.ts
+--- a/web/src/app/features/issuer/ledger.component.ts
++++ b/web/src/app/features/issuer/ledger.component.ts
+@@ -9,4 +9,5 @@ import { IconComponent } from '../../core/icon.component';
+ import { LedgerService } from '../../core/ledger.service';
+ import { LedgerEntry } from '../../core/models';
+ import { RegistryService } from '../../core/registry.service';
++import { ConfirmModalComponent } from './confirm-modal.component';
+ import { fmtDate, short } from '../../core/util';
+@@ -31,5 +32,5 @@ const TITLES: Record<View, [string, string]> = {
+   selector: 'app-ledger',
+   changeDetection: ChangeDetectionStrategy.OnPush,
+-  imports: [IconComponent],
++  imports: [IconComponent, ConfirmModalComponent],
+   templateUrl: './ledger.component.html',
+   styleUrl: './ledger.component.css',
+@@ -45,7 +46,8 @@ export class LedgerComponent {
+   protected readonly short = short;
+   protected readonly fmtDate = fmtDate;
+   protected readonly q = signal('');
+-  protected readonly revoking = signal<string | null>(null);
+-  protected readonly reason = signal('');
+-  protected readonly busy = signal(false);
++  protected readonly revokeTarget = signal<LedgerEntry | null>(null);
++  protected readonly revokeReason = signal('');
++  protected readonly revokeBusy = signal(false);
++  protected readonly revokeError = signal<string | null>(null);
+   protected readonly message = signal<string | null>(null);
+@@ -91,17 +93,39 @@ export class LedgerComponent {
+       e.status === 'valid' && !!a && (this.chain.role() === 'owner' || e.issuer.toLowerCase() === a)
+     );
+   }
+-  protected async revoke(e: LedgerEntry): Promise<void> {
+-    this.busy.set(true);
++  protected openRevoke(e: LedgerEntry): void {
+     this.message.set(null);
+-    try {
+-      await (await this.registry.revoke(e.docHash, this.reason().trim())).wait(1);
+-      this.revoking.set(null);
+-      this.reason.set('');
++    this.revokeError.set(null);
++    this.revokeReason.set('');
++    this.revokeTarget.set(e);
++  }
++  protected closeRevoke(): void {
++    if (this.revokeBusy()) return;
++    this.revokeTarget.set(null);
++    this.revokeReason.set('');
++    this.revokeError.set(null);
++  }
++  protected async confirmRevoke(): Promise<void> {
++    const entry = this.revokeTarget();
++    if (!entry || this.revokeBusy()) return;
++    this.revokeBusy.set(true);
++    this.revokeError.set(null);
++    try {
++      const tx = await this.registry.revoke(entry.docHash, this.revokeReason().trim());
++      const receipt = await tx.wait(1);
++      if (!receipt || receipt.status !== 1) {
++        throw new Error('The revocation transaction did not confirm successfully.');
++      }
++      this.revokeTarget.set(null);
++      this.revokeReason.set('');
+       await this.ledger.refresh();
+-    } catch (err: any) {
+-      this.message.set(err?.shortMessage ?? err?.message ?? 'Revocation failed');
++      if (this.ledger.error()) {
++        this.message.set('Revocation was confirmed, but the ledger could not refresh. Use Refresh to reload the latest chain state.');
++      }
++    } catch (err) {
++      this.revokeError.set(this.registry.explainError(err, 'credential revocation'));
++    } finally {
++      this.revokeBusy.set(false);
+     }
+-    this.busy.set(false);
+   }
+   protected kindLabel(k: string): string {
+diff --git a/web/src/app/features/issuer/ledger.component.html b/web/src/app/features/issuer/ledger.component.html
+--- a/web/src/app/features/issuer/ledger.component.html
++++ b/web/src/app/features/issuer/ledger.component.html
+@@ -66,24 +66,11 @@
+               </td>
+               <td class="acts">
+                 <a class="btn sm" [href]="'/verify/' + e.docHash" target="_blank" rel="noopener"
+                   >Verify</a
+                 >
+                 @if (canRevoke(e)) {
+-                  @if (revoking() === e.docHash) {
+-                    <div class="rv">
+-                      <input
+-                        placeholder="Reason (optional)"
+-                        [value]="reason()"
+-                        (input)="reason.set($any($event.target).value)"
+-                        aria-label="Revocation reason"
+-                      /><button class="btn sm" (click)="revoke(e)" [disabled]="busy()">
+-                        Confirm</button
+-                      ><button class="btn sm" (click)="revoking.set(null)">Cancel</button>
+-                    </div>
+-                  } @else {
+-                    <button class="btn sm" (click)="revoking.set(e.docHash)">
+-                      <app-icon name="ban" [size]="13" />Revoke
+-                    </button>
+-                  }
++                  <button class="btn sm" (click)="openRevoke(e)">
++                    <app-icon name="ban" [size]="13" />Revoke
++                  </button>
+                 }
+               </td>
+@@ -163,3 +151,20 @@
+     }
+   }
+ </div>
++@if (revokeTarget(); as target) {
++  <app-confirm-modal
++    eyebrow="Permanent credential action"
++    title="Revoke this credential?"
++    description="Revocation is permanent. The public verification result will change to REVOKED, and the record cannot be re-issued with the same document hash."
++    [target]="target.manifest?.recipient?.name ?? 'Unknown recipient'"
++    [detail]="(target.manifest?.credential?.program ?? 'Credential') + ' · ' + short(target.docHash, 10, 8)"
++    [showReason]="true"
++    [reason]="revokeReason()"
++    [busy]="revokeBusy()"
++    [error]="revokeError()"
++    confirmLabel="Confirm revocation"
++    (reasonChange)="revokeReason.set($event)"
++    (cancelled)="closeRevoke()"
++    (confirmed)="confirmRevoke()"
++  />
++}
+diff --git a/web/src/app/features/issuer/ledger.component.css b/web/src/app/features/issuer/ledger.component.css
+--- a/web/src/app/features/issuer/ledger.component.css
++++ b/web/src/app/features/issuer/ledger.component.css
+@@ -24,17 +24,3 @@
+   padding: 0 10px;
+   font-size: 11px;
+ }
+-.rv {
+-  display: flex;
+-  gap: 8px;
+-  align-items: center;
+-  margin-top: 6px;
+-}
+-.rv input {
+-  height: 30px;
+-  border: 1px solid var(--line-strong);
+-  border-radius: 6px;
+-  padding: 0 8px;
+-  font-size: 11px;
+-  width: 220px;
+-}
+diff --git a/web/src/app/features/issuer/issuers.component.ts b/web/src/app/features/issuer/issuers.component.ts
+--- a/web/src/app/features/issuer/issuers.component.ts
++++ b/web/src/app/features/issuer/issuers.component.ts
+@@ -7,7 +7,7 @@ import {
+   signal,
+   untracked,
+ } from '@angular/core';
+-import { isAddress } from 'ethers';
++import { isAddress, type ContractTransactionResponse } from 'ethers';
+ import { ChainService } from '../../core/chain.service';
+ import { HealthService } from '../../core/health.service';
+ import { IconComponent } from '../../core/icon.component';
+@@ -15,2 +15,3 @@ import { LedgerService } from '../../core/ledger.service';
+ import { RegistryService } from '../../core/registry.service';
+ import { short } from '../../core/util';
++import { ConfirmModalComponent } from './confirm-modal.component';
+@@ -22,5 +23,5 @@ import { short } from '../../core/util';
+   selector: 'app-issuers',
+   changeDetection: ChangeDetectionStrategy.OnPush,
+-  imports: [IconComponent],
+-  template: './issuers.component.ts',
++  imports: [IconComponent, ConfirmModalComponent],
++  templateUrl: './issuers.component.html',
+   styleUrl: './issuers.component.css',
+@@ -35,4 +37,6 @@ export class IssuersComponent {
+   protected readonly nm = signal('');
+   protected readonly busy = signal(false);
+   protected readonly msg = signal<string | null>(null);
++  protected readonly removeTarget = signal<{ address: string; name: string } | null>(null);
++  protected readonly removeError = signal<string | null>(null);
+   protected readonly valid = computed(() => isAddress(this.addr()) && this.nm().trim().length > 0);
+@@ -58,21 +62,53 @@ export class IssuersComponent {
+   }
+   protected async add(): Promise<void> {
+-    await this.run(() => this.registry.authorizeIssuer(this.addr(), this.nm().trim()));
+-    this.addr.set('');
+-    this.nm.set('');
++    const added = await this.run(() => this.registry.authorizeIssuer(this.addr(), this.nm().trim()));
++    if (added) {
++      this.addr.set('');
++      this.nm.set('');
++    }
+   }
+-  protected remove(a: string): Promise<void> {
+-    return this.run(() => this.registry.deauthorizeIssuer(a));
++  protected askRemove(issuer: { address: string; name: string }): void {
++    this.removeError.set(null);
++    this.removeTarget.set(issuer);
+   }
+-  private async run(fn: () => Promise<{ wait: (n: number) => Promise<unknown> }>): Promise<void> {
++  protected closeRemove(): void {
++    if (this.busy()) return;
++    this.removeTarget.set(null);
++    this.removeError.set(null);
++  }
++  protected async remove(): Promise<void> {
++    const target = this.removeTarget();
++    if (!target || this.busy()) return;
++    this.busy.set(true);
++    this.removeError.set(null);
++    try {
++      const tx = await this.registry.deauthorizeIssuer(target.address);
++      const receipt = await tx.wait(1);
++      if (!receipt || receipt.status !== 1) throw new Error('Issuer removal did not confirm successfully.');
++      this.removeTarget.set(null);
++      await this.ledger.refresh();
++      if (this.ledger.error()) this.msg.set('Issuer removal was confirmed, but the issuer list could not refresh. Use Refresh or reload the page.');
++    } catch (e) {
++      this.removeError.set(this.registry.explainError(e, 'issuer removal'));
++    } finally {
++      this.busy.set(false);
++    }
++  }
++  private async run(fn: () => Promise<ContractTransactionResponse>): Promise<boolean> {
+     this.busy.set(true);
+     this.msg.set(null);
+     try {
+-      await (await fn()).wait(1);
++      const tx = await fn();
++      const receipt = await tx.wait(1);
++      if (!receipt || receipt.status !== 1) throw new Error('The issuer update did not confirm successfully.');
+       await this.ledger.refresh();
+-    } catch (e: any) {
+-      this.msg.set(e?.shortMessage ?? e?.message ?? 'Transaction failed');
++      if (this.ledger.error()) this.msg.set('The change was confirmed, but the issuer list could not refresh. Reload the page to see the latest state.');
++      return true;
++    } catch (e) {
++      this.msg.set(this.registry.explainError(e, 'issuer access update'));
++      return false;
++    } finally {
++      this.busy.set(false);
+     }
+-    this.busy.set(false);
+   }
+ }
+diff --git a/web/src/app/features/issuer/issuers.component.html b/web/src/app/features/issuer/issuers.component.html
+--- a/web/src/app/features/issuer/issuers.component.html
++++ b/web/src/app/features/issuer/issuers.component.html
+@@ -70,7 +70,7 @@
+               <button
+                 class="btn"
+                 style="height: 30px; font-size: 11px"
+-                (click)="remove(i.address)"
++                (click)="askRemove(i)"
+                 [disabled]="busy()"
+               >
+                 Remove
+@@ -85,2 +85,16 @@
+   </table>
+ </div>
++@if (removeTarget(); as target) {
++  <app-confirm-modal
++    eyebrow="Issuer access change"
++    title="Remove this issuer?"
++    description="This wallet will no longer be authorized to issue new credentials. Credentials it previously issued remain in the registry, and its own revocation rights will be removed."
++    [target]="target.name"
++    [detail]="short(target.address, 10, 8)"
++    [busy]="busy()"
++    [error]="removeError()"
++    confirmLabel="Remove issuer"
++    (cancelled)="closeRemove()"
++    (confirmed)="remove()"
++  />
++}
+diff --git a/web/src/app/features/issuer/review-modal.component.html b/web/src/app/features/issuer/review-modal.component.html
+--- a/web/src/app/features/issuer/review-modal.component.html
++++ b/web/src/app/features/issuer/review-modal.component.html
+@@ -56,5 +56,6 @@
+         <dt>Estimated gas</dt>
+         <dd class="m">{{ gasLabel() }}</dd>
+       </dl>
++      <p class="gas-note">This estimate is supplied by the connected RPC node. The final receipt reports actual gas used; estimates can differ between local node implementations and hardfork rules.</p>
+       <label class="ack"
+         ><input
+diff --git a/web/src/app/features/issuer/review-modal.component.css b/web/src/app/features/issuer/review-modal.component.css
+--- a/web/src/app/features/issuer/review-modal.component.css
++++ b/web/src/app/features/issuer/review-modal.component.css
+@@ -88,4 +88,10 @@ dd.m {
+   padding-top: 9px;
+ }
++.gas-note {
++  margin: 2px 0 0;
++  color: var(--ink-4);
++  font-size: 10px;
++  line-height: 1.4;
++}
+ .ack {
+   display: flex;

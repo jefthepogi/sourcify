@@ -27,14 +27,11 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
 
     struct Certificate {
         address issuer;
-        uint64 issuedAt;
         uint64 expiresAt; // 0 = never expires
-        uint64 revokedAt; // 0 = not revoked
-        string metadataCID;
+        bool revoked;
     }
 
     mapping(bytes32 docHash => Certificate) private _certificates;
-    mapping(bytes32 docHash => bool) private _certificateExists;
     mapping(address issuer => string name) private _issuerNames;
 
     event IssuerAuthorized(address indexed issuer, string name);
@@ -97,20 +94,18 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
         string calldata metadataCID,
         uint64 expiresAt
     ) external onlyIssuer {
+        Certificate storage cert = _certificates[docHash];
         if (docHash == bytes32(0)) revert InvalidDocHash();
         uint256 len = bytes(metadataCID).length;
         if (len == 0 || len > MAX_CID_LENGTH) revert InvalidCID();
-        if (_certificateExists[docHash]) revert AlreadyRegistered(docHash);
+        
+        if (cert.issuer != address(0)) revert AlreadyRegistered(docHash);
         if (expiresAt != 0 && expiresAt <= block.timestamp) revert InvalidExpiry();
-
-        _certificateExists[docHash] = true;
 
         _certificates[docHash] = Certificate({
             issuer: msg.sender,
-            issuedAt: uint64(block.timestamp),
             expiresAt: expiresAt,
-            revokedAt: 0,
-            metadataCID: metadataCID
+            revoked: 0
         });
         emit CertificateIssued(docHash, msg.sender, metadataCID, expiresAt);
     }
@@ -118,8 +113,8 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     /// @notice The contract owner or the original issuer may revoke. Revocation is permanent.
     function revokeCertificate(bytes32 docHash, string calldata reason) external {
         Certificate storage cert = _certificates[docHash];
-        if (!_certificateExists[docHash]) revert UnknownCertificate(docHash);
-        if (cert.revokedAt != 0) revert AlreadyRevoked(docHash);
+        if (cert.issuer != address(0)) revert UnknownCertificate(docHash);
+        if (cert.revoked != boolean(0)) revert AlreadyRevoked(docHash);
         if (msg.sender != cert.issuer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotAllowedToRevoke();
 
         cert.revokedAt = uint64(block.timestamp);
@@ -134,8 +129,8 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     function verify(
         bytes32 docHash
     ) external view returns (Status status, Certificate memory certificate, string memory issuerLabel) {
-        certificate = _certificates[docHash];
-        if (!_certificateExists[docHash]) {
+        Certificate storage cert = _certificates[docHash];
+        if (cert.issuer != address(0)) {
             return (Status.NotFound, certificate, "");
         }   
         issuerLabel = _issuerNames[certificate.issuer];
