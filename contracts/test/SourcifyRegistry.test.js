@@ -127,6 +127,14 @@ describe("SourcifyRegistry", () => {
       expect((await registry.verify(h))[0]).to.equal(Status.Revoked);
     });
 
+    it("rejects revocation reasons longer than 280 UTF-8 bytes", async () => {
+        const { registry, issuer } = await loadFixture(deploy);
+        const h = hashOf("rev-reason-limit");
+        await registry.connect(issuer).issueCertificate(h, CID, 0);
+        await expect(registry.connect(issuer).revokeCertificate(h, "x".repeat(281)))
+          .to.be.revertedWithCustomError(registry, "InvalidRevocationReason");
+      });
+
     it("refuses other issuers and strangers", async () => {
       const { registry, issuer, other, stranger } = await loadFixture(deploy);
       const h = hashOf("rev-3");

@@ -70,7 +70,7 @@
               <button
                 class="btn"
                 style="height: 30px; font-size: 11px"
-                (click)="remove(i.address)"
+                (click)="askRemove(i)"
                 [disabled]="busy()"
               >
                 Remove
@@ -86,3 +86,17 @@
     </tbody>
   </table>
 </div>
+@if (removeTarget(); as target) {
+  <app-confirm-modal
+    eyebrow="Issuer access change"
+    title="Remove this issuer?"
+    description="This wallet will no longer be authorized to issue new credentials. Credentials it previously issued remain in the registry, and its own revocation rights will be removed."
+    [target]="target.name"
+    [detail]="short(target.address, 10, 8)"
+    [busy]="busy()"
+    [error]="removeError()"
+    confirmLabel="Remove issuer"
+    (cancelled)="closeRemove()"
+    (confirmed)="remove()"
+  />
+}

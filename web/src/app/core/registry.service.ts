@@ -50,8 +50,96 @@ export class RegistryService {
   issue(docHash: string, cid: string, expiresAt: number): Promise<ContractTransactionResponse> {
     return this.write()['issueCertificate'](docHash, cid, expiresAt);
   }
-  revoke(docHash: string, reason: string): Promise<ContractTransactionResponse> {
-    return this.write()['revokeCertificate'](docHash, reason);
+  async revoke(docHash: string, reason: string): Promise<ContractTransactionResponse> {
+    const contract = this.write();
+    // Simulate first so permission, unknown-record, and already-revoked errors appear
+    // before the wallet opens. The mined transaction is still checked by the caller.
+    await contract['revokeCertificate'].staticCall(docHash, reason);
+    return contract['revokeCertificate'](docHash, reason);
+  }
+  /** Convert wallet, RPC, and registry custom errors into messages suitable for the UI. */
+  explainError(error: unknown, action = 'transaction'): string {
+    const err = (error ?? {}) as {
+      code?: string | number;
+      shortMessage?: string;
+      message?: string;
+      reason?: string;
+    };
+    const code = String(err.code ?? '');
+    const nestedCode = (error as any)?.info?.error?.code;
+
+    if (code === 'ACTION_REJECTED' || code === '4001' || nestedCode === 4001) {
+      return 'The wallet request was rejected. No transaction was submitted.';
+    }
+    if (code === 'INSUFFICIENT_FUNDS') {
+      return 'The connected wallet does not have enough native currency to pay the transaction fee.';
+    }
+
+    const revertData = this.extractRevertData(error);
+    if (revertData) {
+      try {
+        const parsed = this.read().interface.parseError(revertData);
+        if (parsed) {
+          const messages: Record<string, string> = {
+            NotIssuer: 'This wallet is not authorized to issue credentials. Connect an authorized issuer wallet.',
+            InvalidDocHash: 'The document hash is invalid. Re-select the final certificate file and try again.',
+            InvalidCID: 'The metadata CID is invalid. Check IPFS pinning and retry.',
+            InvalidExpiry: 'The expiration date must be later than the current blockchain time.',
+            AlreadyRegistered: 'A credential with this document hash is already registered. A different document hash is required.',
+            UnknownCertificate: 'This credential was not found in the registry. Refresh the ledger and try again.',
+            AlreadyRevoked: 'This credential has already been revoked.',
+            NotAllowedToRevoke: 'Only the original issuer or the contract owner can revoke this credential.',
+            InvalidRevocationReason: 'The revocation reason is too long. Keep it to 280 UTF-8 bytes or fewer.',
+            InvalidName: 'The issuer address or institution name is invalid.',
+            AccessControlUnauthorizedAccount: 'This wallet does not have permission for this action. Connect the contract owner account.',
+          };
+          if (messages[parsed.name]) return messages[parsed.name];
+        }
+      } catch {
+        // The error may come from a different contract or an older deployment ABI.
+      }
+    }
+
+    const raw = err.shortMessage ?? err.reason ?? err.message ?? '';
+    const lower = raw.toLowerCase();
+    if (
+      ['NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT'].includes(code) ||
+      /failed to fetch|network error|econnrefused|could not detect network|connection refused/.test(lower)
+    ) {
+      return 'The blockchain RPC is unreachable. Check that the selected local chain is running and that the wallet is connected to the configured network.';
+    }
+    if (/nonce too low|nonce has already been used/.test(lower)) {
+      return 'The wallet transaction nonce is out of date. Refresh the wallet connection and retry.';
+    }
+    if (/insufficient funds/.test(lower)) {
+      return 'The connected wallet does not have enough native currency to pay the transaction fee.';
+    }
+    if (raw && !/execution reverted|missing revert data|call exception/i.test(raw)) {
+      return raw;
+    }
+    return `Could not complete the ${action}. Check the connected wallet, permissions, and network, then retry.`;
+  }
+  private extractRevertData(value: unknown, depth = 0): string | null {
+    if (depth > 4 || value == null) return null;
+    if (typeof value === 'string') {
+      if (/^0x[0-9a-f]{8,}$/i.test(value)) return value;
+      if (value.startsWith('{')) {
+        try {
+          return this.extractRevertData(JSON.parse(value), depth + 1);
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+    if (typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      for (const key of ['data', 'error', 'info', 'cause']) {
+        const found = this.extractRevertData(record[key], depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
   }
   authorizeIssuer(address: string, name: string): Promise<ContractTransactionResponse> {
     return this.write()['authorizeIssuer'](address, name);

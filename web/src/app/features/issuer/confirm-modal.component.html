@@ -1,0 +1,63 @@
+<div class="scrim" role="presentation" tabindex="-1" (click)="dismiss()" (keydown.escape)="dismiss()">
+      <section
+        class="modal confirm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-description"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="head">
+          <span class="si"><app-icon name="shield-alert" [size]="21" /></span>
+          <div>
+            <small class="upper">{{ eyebrow() }}</small>
+            <h2 id="confirm-title">{{ title() }}</h2>
+          </div>
+          <button class="x" (click)="dismiss()" [disabled]="busy()" aria-label="Close">
+            <app-icon name="x" [size]="15" />
+          </button>
+        </div>
+        <div class="body">
+          <p id="confirm-description">{{ description() }}</p>
+          <div class="target">
+            <b>{{ target() }}</b>
+            @if (detail()) {
+              <small class="mono">{{ detail() }}</small>
+            }
+          </div>
+          @if (showReason()) {
+            <label for="confirm-reason">Revocation reason <span>Optional</span></label>
+            <textarea
+              id="confirm-reason"
+              rows="4"
+              maxlength="280"
+              placeholder="Briefly explain why this credential is being revoked…"
+              [value]="reason()"
+              [disabled]="busy()"
+              (input)="reasonChange.emit($any($event.target).value)"
+            ></textarea>
+            <small class="counter" [class.over]="reasonBytes() > 280">{{ reasonBytes() }} / 280 UTF-8 bytes</small>
+            @if (reasonBytes() > 280) {
+              <p class="error" role="alert">The reason must be 280 UTF-8 bytes or fewer.</p>
+            }
+          }
+          @if (error()) {
+            <p class="error" role="alert"><app-icon name="alert-circle" [size]="15" />{{ error() }}</p>
+          }
+        </div>
+        <div class="footer">
+          <button class="btn" (click)="dismiss()" [disabled]="busy()">Cancel</button>
+          <button
+            class="btn btn-primary danger"
+            (click)="confirmed.emit()"
+            [disabled]="busy() || (showReason() && reasonBytes() > 280)"
+          >
+            @if (busy()) {
+              <app-icon name="loader-circle" [size]="15" />Waiting for confirmation…
+            } @else {
+              <app-icon [name]="confirmIcon()" [size]="15" />{{ confirmLabel() }}
+            }
+          </button>
+        </div>
+      </section>
+    </div>

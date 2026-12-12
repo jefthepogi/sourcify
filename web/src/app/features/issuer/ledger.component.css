@@ -31,17 +31,3 @@ h1 {
   padding: 0 10px;
   font-size: 11px;
 }
-.rv {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 6px;
-}
-.rv input {
-  height: 30px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 0 8px;
-  font-size: 11px;
-  width: 220px;
-}

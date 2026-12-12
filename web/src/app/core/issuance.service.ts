@@ -59,20 +59,6 @@ const FRESH: IssuanceStep[] = [
 ];
 
 type Tx = Awaited<ReturnType<RegistryService['issue']>>;
-interface WalletError {
-  code?: string | number;
-  shortMessage?: string;
-  message?: string;
-  info?: { error?: { code?: number } };
-}
-function userMessage(e: unknown): string {
-  const err = (e ?? {}) as WalletError;
-  const rejected = err.code === 'ACTION_REJECTED' || err.info?.error?.code === 4001;
-  if (rejected) {
-    return 'Signature rejected. Nothing was submitted to the chain.';
-  }
-  return err.shortMessage ?? err.message ?? 'Unexpected error';
-}
 
 /**
  * Pin-then-sign pipeline. The approved design signs before pinning, but the transaction carries the metadata CID,
@@ -137,7 +123,7 @@ export class IssuanceService {
   }
 
   private fail(e: unknown): void {
-    const msg = userMessage(e);
+    const msg = this.registry.explainError(e, 'credential issuance');
     this.setStep(this.currentStep, { state: 'failed', detail: msg });
     this.error.set(msg);
     this.note(`ERROR ${msg}`);
@@ -186,7 +172,9 @@ export class IssuanceService {
       p.metadataCID, 
       p.expiresAt
     );
-    this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash} | gasLimit=${estimatedGas.toString()}`);
+    
+    this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash}`);
+    this.note(`GAS_TX_LIMIT: ${tx.gasLimit.toString()}`);
 
     this.setStep(current_step, {
       state: 'done',

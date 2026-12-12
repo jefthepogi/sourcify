@@ -11,6 +11,7 @@ import {
 import { ChainService } from '../../core/chain.service';
 import { HealthService } from '../../core/health.service';
 import { IconComponent } from '../../core/icon.component';
+import { ConfirmModalComponent } from './confirm-modal.component';
 import { LedgerService } from '../../core/ledger.service';
 import { LedgerEntry } from '../../core/models';
 import { RegistryService } from '../../core/registry.service';
@@ -37,7 +38,7 @@ const TITLES: Record<View, [string, string]> = {
 @Component({
   selector: 'app-ledger',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmModalComponent],
   templateUrl: './ledger.component.html',
   styleUrl: './ledger.component.css',
 })
@@ -51,8 +52,10 @@ export class LedgerComponent {
   protected readonly fmtDate = fmtDate;
   protected readonly q = signal('');
   protected readonly revoking = signal<string | null>(null);
-  protected readonly reason = signal('');
-  protected readonly busy = signal(false);
+  protected readonly revokeTarget = signal<LedgerEntry | null>(null);
+  protected readonly revokeReason = signal('');
+  protected readonly revokeBusy = signal(false);
+  protected readonly revokeError = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
   protected readonly v = computed<View>(() =>
     ['credentials', 'recipients', 'transactions', 'audit'].includes(this.view())
@@ -100,18 +103,41 @@ export class LedgerComponent {
       e.status === 'valid' && !!a && (this.chain.role() === 'owner' || e.issuer.toLowerCase() === a)
     );
   }
-  protected async revoke(e: LedgerEntry): Promise<void> {
-    this.busy.set(true);
+  protected openRevoke(e: LedgerEntry): void {
     this.message.set(null);
-    try {
-      await (await this.registry.revoke(e.docHash, this.reason().trim())).wait(1);
-      this.revoking.set(null);
-      this.reason.set('');
+    this.revokeError.set(null);
+    this.revokeReason.set('');
+    this.revokeTarget.set(e);
+      }
+      protected closeRevoke(): void {
+        if (this.revokeBusy()) return;
+        this.revokeTarget.set(null);
+        this.revokeReason.set('');
+        this.revokeError.set(null);
+      }
+      protected async confirmRevoke(): Promise<void> {
+        const entry = this.revokeTarget();
+        if (!entry || this.revokeBusy()) return;
+        this.revokeBusy.set(true);
+        this.revokeError.set(null);
+        try {
+          const tx = await this.registry.revoke(entry.docHash, this.revokeReason().trim());
+          const receipt = await tx.wait(1);
+          if (!receipt || receipt.status !== 1) {
+            throw new Error('The revocation transaction did not confirm successfully.');
+          }
+          this.revokeTarget.set(null);
+          this.revokeReason.set('');
       await this.ledger.refresh();
-    } catch (err: any) {
-      this.message.set(err?.shortMessage ?? err?.message ?? 'Revocation failed');
-    }
-    this.busy.set(false);
+      
+            if (this.ledger.error()) {
+                this.message.set('Revocation was confirmed, but the ledger could not refresh. Use Refresh to reload the latest chain state.');
+              }
+            } catch (err) {
+              this.revokeError.set(this.registry.explainError(err, 'credential revocation'));
+            } finally {
+              this.revokeBusy.set(false);
+             }
   }
   protected kindLabel(k: string): string {
     return (

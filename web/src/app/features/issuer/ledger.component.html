@@ -60,22 +60,9 @@
                   >Verify</a
                 >
                 @if (canRevoke(e)) {
-                  @if (revoking() === e.docHash) {
-                    <div class="rv">
-                      <input
-                        placeholder="Reason (optional)"
-                        [value]="reason()"
-                        (input)="reason.set($any($event.target).value)"
-                        aria-label="Revocation reason"
-                      /><button class="btn sm" (click)="revoke(e)" [disabled]="busy()">
-                        Confirm</button
-                      ><button class="btn sm" (click)="revoking.set(null)">Cancel</button>
-                    </div>
-                  } @else {
-                    <button class="btn sm" (click)="revoking.set(e.docHash)">
-                      <app-icon name="ban" [size]="13" />Revoke
-                    </button>
-                  }
+                  <button class="btn sm" (click)="openRevoke(e)">
+                  <app-icon name="ban" [size]="13" />Revoke
+                  </button>
                 }
               </td>
             </tr>

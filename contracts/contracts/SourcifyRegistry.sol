@@ -17,6 +17,7 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     bytes32 public constant ISSUER_ROLE = keccak256("ISSUER_ROLE");
     uint256 private constant MAX_CID_LENGTH = 128;
     uint256 private constant MAX_NAME_LENGTH = 96;
+    uint256 private constant MAX_REVOCATION_REASON_BYTES = 280;
 
     enum Status {
         NotFound,
@@ -53,6 +54,7 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     error UnknownCertificate(bytes32 docHash);
     error AlreadyRevoked(bytes32 docHash);
     error NotAllowedToRevoke();
+    error InvalidRevocationReason();
 
     modifier onlyIssuer() {
         if (!hasRole(ISSUER_ROLE, msg.sender)) revert NotIssuer();
@@ -98,14 +100,14 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
         if (docHash == bytes32(0)) revert InvalidDocHash();
         uint256 len = bytes(metadataCID).length;
         if (len == 0 || len > MAX_CID_LENGTH) revert InvalidCID();
-        
+        // A valid issuer can never be address(0), so the stored issuer is also the existence sentinel.
         if (cert.issuer != address(0)) revert AlreadyRegistered(docHash);
         if (expiresAt != 0 && expiresAt <= block.timestamp) revert InvalidExpiry();
 
         _certificates[docHash] = Certificate({
             issuer: msg.sender,
             expiresAt: expiresAt,
-            revoked: 0
+            revoked: false
         });
         emit CertificateIssued(docHash, msg.sender, metadataCID, expiresAt);
     }
@@ -114,10 +116,11 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     function revokeCertificate(bytes32 docHash, string calldata reason) external {
         Certificate storage cert = _certificates[docHash];
         if (cert.issuer != address(0)) revert UnknownCertificate(docHash);
-        if (cert.revoked != boolean(0)) revert AlreadyRevoked(docHash);
+        if (cert.revoked != false) revert AlreadyRevoked(docHash);
         if (msg.sender != cert.issuer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotAllowedToRevoke();
+        if (bytes(reason).length > MAX_REVOCATION_REASON_BYTES) revert InvalidRevocationReason();
 
-        cert.revokedAt = uint64(block.timestamp);
+        // cert.revokedAt = uint64(block.timestamp);
         emit CertificateRevoked(docHash, msg.sender, reason);
     }
 
@@ -134,7 +137,7 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
             return (Status.NotFound, certificate, "");
         }   
         issuerLabel = _issuerNames[certificate.issuer];
-        if (certificate.revokedAt != 0) status = Status.Revoked;
+        if (cert.revoked != false) status = Status.Revoked;
         else if (certificate.expiresAt != 0 && certificate.expiresAt <= block.timestamp) status = Status.Expired;
         else status = Status.Valid;
     }
