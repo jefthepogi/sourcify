@@ -73,7 +73,7 @@ const webUrl = (mode) => `http://127.0.0.1:${webPort(mode)}`;
 
 module.exports = {
   root,
-  chainId: port("SOURCIFY_CHAIN_ID", "1337"),
+  chainId,
   ports,
   rpcUrl,
   webPort,
