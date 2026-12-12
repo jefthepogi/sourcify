@@ -71,6 +71,21 @@ function readJson(file) {
   );
 }
 
+/**
+ * Runtime bytecode without the trailing CBOR metadata (source hash, compiler version).
+ * Comparing the rest tells us whether two builds are the same *code* even if, say, a
+ * Windows checkout changed line endings and therefore the metadata hash.
+ */
+function withoutMetadata(hex) {
+  const body = hex.startsWith("0x") ? hex.slice(2) : hex;
+  const metadataBytes = parseInt(body.slice(-4), 16);
+  const cut = metadataBytes * 2 + 4;
+  return Number.isFinite(metadataBytes) && cut < body.length
+    ? body.slice(0, body.length - cut)
+    : body;
+}
+  
+
 function writeJson(file, value) {
   fs.writeFileSync(
     file,
@@ -127,26 +142,32 @@ async function main() {
   const force =
     process.env.DEPLOY_FORCE === "1";
 
-  if (
-    !force &&
-    fs.existsSync(deploymentPath)
-  ) {
+  if (!force && fs.existsSync(deploymentPath)) {
     try {
-      const existing =
-        readJson(deploymentPath);
+      const existing = readJson(deploymentPath);
+      const sameChain = Number(existing.chainId) === chainId;
 
-      const sameChain =
-        Number(existing.chainId) === chainId;
-
-      if (
-        sameChain &&
-        ethers.isAddress(existing.address)
-      ) {
+      if (sameChain && ethers.isAddress(existing.address)) {
         const code =
           await ethers.provider.getCode(
             existing.address
           );
 
+        if (code !== "0x" && withoutMetadata(code) !== withoutMetadata(artifact.deployedBytecode)) {
+          // Never pair the NEW abi with an OLD contract: the web app would decode
+          // verify() with the wrong struct layout.
+          console.error(
+            `\n[deploy] The ${mode} chain holds a SourcifyRegistry at ${existing.address} ` 
+            `whose code differs from the current build.\n` 
+            `[deploy] Its records stay in that old contract. To use the new contract, ` 
+            `deploy it explicitly (it starts empty):\n` 
+            `[deploy]     DEPLOY_FORCE=1 npm run deploy${mode === "persistent" ? ":persistent" : ""}\n` 
+            `[deploy] Or restore the previous contract source to keep using the old one.`
+          );
+          process.exitCode = 1;
+          return;
+        }
+            
         if (code !== "0x") {
           console.log(
             `[deploy] Reusing existing ${mode} ` +

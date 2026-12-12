@@ -68,8 +68,31 @@ describe("SourcifyRegistry", () => {
       const [status, cert, label] = await registry.verify(h);
       expect(status).to.equal(Status.Valid);
       expect(cert.issuer).to.equal(issuer.address);
-      expect(cert.metadataCID).to.equal(CID);
-      expect(cert.revokedAt).to.equal(0n);
+      expect(cert.expiresAt).to.equal(0n);
+      expect(cert.revoked).to.equal(false);
+      expect(label).to.equal("Northbridge Faculty of Science");
+    });
+
+    it("publishes the metadata CID in the event, which is its only home", async () => {
+      const { registry, issuer } = await loadFixture(deploy);
+      const h = hashOf("cid-in-event");
+      await registry.connect(issuer).issueCertificate(h, CID, 0);
+
+      const logs = await registry.queryFilter(registry.filters.CertificateIssued(h));
+      expect(logs).to.have.length(1);
+      expect(logs[0].args.metadataCID).to.equal(CID);
+      expect(logs[0].args.issuer).to.equal(issuer.address);
+    });
+
+    it("returns the stored expiry and issuer label for a live certificate", async () => {
+      const { registry, issuer } = await loadFixture(deploy);
+      const h = hashOf("with-expiry");
+      const expiresAt = (await time.latest()) + 1000;
+      await registry.connect(issuer).issueCertificate(h, CID, expiresAt);
+
+      const [status, cert, label] = await registry.verify(h);
+      expect(status).to.equal(Status.Valid);
+      expect(cert.expiresAt).to.equal(BigInt(expiresAt));
       expect(label).to.equal("Northbridge Faculty of Science");
     });
 
@@ -91,9 +114,12 @@ describe("SourcifyRegistry", () => {
 
     it("reports NotFound for unknown hashes", async () => {
       const { registry } = await loadFixture(deploy);
-      const [status, _] = await registry.verify(hashOf("nothing"));
-    
+      const [status, cert, label] = await registry.verify(hashOf("nothing"));
       expect(status).to.equal(Status.NotFound);
+      expect(cert.issuer).to.equal(ethers.ZeroAddress);
+      expect(cert.expiresAt).to.equal(0n);
+      expect(cert.revoked).to.equal(false);
+      expect(label).to.equal("");
     });
 
     it("turns Expired once the expiry passes", async () => {
@@ -116,7 +142,7 @@ describe("SourcifyRegistry", () => {
         .withArgs(h, issuer.address, "Issued in error");
       const [status, cert] = await registry.verify(h);
       expect(status).to.equal(Status.Revoked);
-      expect(cert.revokedAt).to.be.greaterThan(0n);
+      expect(cert.revoked).to.equal(true);
     });
 
     it("lets the owner revoke certificates issued by others", async () => {
@@ -165,10 +191,26 @@ describe("SourcifyRegistry", () => {
   });
 
   describe("gas footprint", () => {
-    it("keeps issuance under 200k gas", async () => {
+    it("keeps issuance under 60k gas (one storage slot per certificate)", async () => {
       const { registry, issuer } = await loadFixture(deploy);
       const receipt = await (await registry.connect(issuer).issueCertificate(hashOf("gas"), CID, 0)).wait();
-      expect(receipt.gasUsed).to.be.lessThan(200_000n);
+      expect(receipt.gasUsed).to.be.lessThan(60_000n);
     });
+
+    it("does not charge extra storage for an expiry date", async () => {
+      const { registry, issuer } = await loadFixture(deploy);
+      const plain = await (await registry.connect(issuer).issueCertificate(hashOf("gas-a"), CID, 0)).wait();
+      const expiresAt = (await time.latest()) + 100_000;
+      const dated = await (await registry.connect(issuer).issueCertificate(hashOf("gas-b"), CID, expiresAt)).wait();
+      expect(dated.gasUsed - plain.gasUsed).to.be.lessThan(2_000n);
+    });
+
+    it("keeps revocation under 40k gas", async () => {
+      const { registry, issuer } = await loadFixture(deploy);
+      const h = hashOf("gas-revoke");
+      await registry.connect(issuer).issueCertificate(h, CID, 0);
+      const receipt = await (await registry.connect(issuer).revokeCertificate(h, "Issued in error")).wait();
+      expect(receipt.gasUsed).to.be.lessThan(40_000n);
+      });
   });
 });

@@ -5,8 +5,9 @@ import {AccessControlDefaultAdminRules} from "@openzeppelin/contracts/access/ext
 
 /**
  * @title SourcifyRegistry
- * @notice On-chain anchor for academic credentials. Only a Keccak-256 document hash and an IPFS
- *         metadata CID are stored; personal data never touches the ledger.
+ * @notice On-chain anchor for academic credentials. Only a Keccak-256 document hash is anchored;
+ *         the IPFS metadata CID is published in the CertificateIssued event rather than kept in
+ *         storage (saves ~66k gas per issuance). Personal data never touches the ledger.
  *
  * Access model (OpenZeppelin AccessControl):
  *   - DEFAULT_ADMIN_ROLE : the contract owner. Authorises/de-authorises issuers, may revoke any certificate.
@@ -25,9 +26,11 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
         Revoked,
         Expired
     }
-
+    /// @dev issuer (20 bytes) + expiresAt (8) + revoked (1) = 29 bytes: the whole record fits in ONE storage slot.
+    ///      The metadata CID, issue time and revocation time live in events (CertificateIssued /
+    ///      CertificateRevoked); their block timestamps are the issue and revocation times.
     struct Certificate {
-        address issuer;
+        address issuer; // address(0) implies no certificate
         uint64 expiresAt; // 0 = never expires
         bool revoked;
     }
@@ -96,12 +99,11 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
         string calldata metadataCID,
         uint64 expiresAt
     ) external onlyIssuer {
-        Certificate storage cert = _certificates[docHash];
         if (docHash == bytes32(0)) revert InvalidDocHash();
         uint256 len = bytes(metadataCID).length;
         if (len == 0 || len > MAX_CID_LENGTH) revert InvalidCID();
-        // A valid issuer can never be address(0), so the stored issuer is also the existence sentinel.
-        if (cert.issuer != address(0)) revert AlreadyRegistered(docHash);
+        // msg.sender holds ISSUER_ROLE so it is never address(0): a stored issuer doubles as the existence flag.
+        if (_certificates[docHash].issuer != address(0)) revert AlreadyRegistered(docHash);
         if (expiresAt != 0 && expiresAt <= block.timestamp) revert InvalidExpiry();
 
         _certificates[docHash] = Certificate({
@@ -115,29 +117,30 @@ contract SourcifyRegistry is AccessControlDefaultAdminRules {
     /// @notice The contract owner or the original issuer may revoke. Revocation is permanent.
     function revokeCertificate(bytes32 docHash, string calldata reason) external {
         Certificate storage cert = _certificates[docHash];
-        if (cert.issuer != address(0)) revert UnknownCertificate(docHash);
-        if (cert.revoked != false) revert AlreadyRevoked(docHash);
-        if (msg.sender != cert.issuer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotAllowedToRevoke();
+        address issuer = cert.issuer;
+        if (issuer == address(0)) revert UnknownCertificate(docHash);
+        if (cert.revoked) revert AlreadyRevoked(docHash);
+        if (msg.sender != issuer && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) revert NotAllowedToRevoke();
         if (bytes(reason).length > MAX_REVOCATION_REASON_BYTES) revert InvalidRevocationReason();
 
-        // cert.revokedAt = uint64(block.timestamp);
+        cert.revoked = true;
         emit CertificateRevoked(docHash, msg.sender, reason);
     }
 
     // ───────────────────────────── Verification (read-only) ─────────────────────────────
 
     /// @return status      Computed lifecycle state.
-    /// @return certificate Stored record (zeroed when NotFound).
+    /// @return certificate Stored record (zeroed when NotFound). The CID and timestamps are in the events.
     /// @return issuerLabel Display name registered for the issuing wallet.
     function verify(
         bytes32 docHash
     ) external view returns (Status status, Certificate memory certificate, string memory issuerLabel) {
-        Certificate storage cert = _certificates[docHash];
-        if (cert.issuer != address(0)) {
+        certificate = _certificates[docHash]; // one SLOAD, copied to memory
+        if (certificate.issuer == address(0)) {
             return (Status.NotFound, certificate, "");
-        }   
+        }
         issuerLabel = _issuerNames[certificate.issuer];
-        if (cert.revoked != false) status = Status.Revoked;
+        if (certificate.revoked) status = Status.Revoked;
         else if (certificate.expiresAt != 0 && certificate.expiresAt <= block.timestamp) status = Status.Expired;
         else status = Status.Valid;
     }
