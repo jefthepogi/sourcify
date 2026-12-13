@@ -43,12 +43,7 @@ function getMode() {
 }
 
 function getRpcUrl(mode) {
-  const port =
-    mode === "persistent"
-      ? env.ports.persistent_rpc
-      : env.ports.development_rpc;
-
-  return `http://127.0.0.1:${port}`;
+  return env.rpcUrl(mode);
 }
 
 function getDeploymentPath(mode) {

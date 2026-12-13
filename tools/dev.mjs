@@ -15,7 +15,7 @@ const e = require('./load-env.cjs');
 
 const mode = "development"
 const RPC = `${e.rpcUrl(mode)}`;
-const IPFS = `http://127.0.0.1:${e.ports.ipfsApi}`;
+const IPFS = e.ipfsApiUrl;
 const WEB_PORT = e.webPort(mode);
 const ngCli = join(webDir, 'node_modules', '@angular', 'cli', 'bin', 'ng.js')
 
@@ -257,7 +257,7 @@ if (process.env.SEED !== '0') {
 
 // Start Frontend
 run('web', process.execPath,
-  [ngCli, 'serve', '--host', '127.0.0.1', '--port', String(WEB_PORT), '--configuration', 'development'],
+  [ngCli, 'serve', '--host', e.host, '--port', String(WEB_PORT), '--configuration', 'development'],
   { cwd: webDir }); 
 
   console.log(

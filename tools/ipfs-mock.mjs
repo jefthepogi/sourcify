@@ -60,5 +60,5 @@ async function handler(req, res) {
   } catch (e) { send(res, 500, JSON.stringify({ Message: String(e) })); }
 }
 
-createServer(handler).listen(API_PORT, '127.0.0.1', () => console.log(`[ipfs-mock] API     http://127.0.0.1:${API_PORT}  (store: ${DIR})`));
-createServer(handler).listen(GATEWAY_PORT, '127.0.0.1', () => console.log(`[ipfs-mock] Gateway http://127.0.0.1:${GATEWAY_PORT}/ipfs/<cid>`));
+createServer(handler).listen(API_PORT, e.host, () => console.log(`[ipfs-mock] API     ${e.ipfsApiUrl}  (store: ${DIR})`));
+createServer(handler).listen(GATEWAY_PORT, e.host, () => console.log(`[ipfs-mock] Gateway ${e.ipfsGatewayUrl}/<cid>`));

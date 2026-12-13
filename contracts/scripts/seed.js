@@ -94,11 +94,11 @@ const deployment =
 
 const IPFS_API =
   process.env.IPFS_API ||
-  `http://127.0.0.1:${env.ports.ipfsApi}`;
+  env.ipfsApiUrl;
 
 const GATEWAY =
   process.env.IPFS_GATEWAY ||
-  `http://127.0.0.1:${env.ports.gateway}/ipfs`;
+  env.ipfsGatewayUrl;
 
 const DEMO = [
   {
@@ -148,7 +148,7 @@ async function ipfsAdd(
         method: "POST",
         body: form,
         signal:
-          AbortSignal.timeout(10000),
+          AbortSignal.timeout(env.ipfsTimeoutMs),
       }
     );
 

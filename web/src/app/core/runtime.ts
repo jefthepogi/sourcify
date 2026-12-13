@@ -1,4 +1,4 @@
-/** Runtime configuration (public/config.json) and the contract deployment (public/deployment/deployment.json). */
+/** Runtime configuration (public/config.<mode>.json) and the contract deployment (public/deployment/<mode>.json). */
 export interface RuntimeConfig {
   rpcUrl: string;
   chainId: number;
@@ -17,20 +17,43 @@ export interface Deployment {
   abi: unknown[];
 }
 
-export const cfg: RuntimeConfig = {
-  rpcUrl: 'http://127.0.0.1:7545',
+declare const SOURCIFY_MODE: 'development' | 'persistent' | undefined;
+
+type Mode = 'development' | 'persistent';
+
+/** Set at build time by the `define` option in angular.json, so two dev servers can run side by side. */
+const MODE: Mode = typeof SOURCIFY_MODE === 'undefined' ? 'development' : SOURCIFY_MODE;
+
+/**
+ * Fallbacks, used ONLY when config.<mode>.json cannot be loaded. The real values are generated from
+ * `.env` by tools/write-config.mjs (via tools/load-env.cjs). Keep this block in step with DEFAULTS
+ * in tools/load-env.cjs; it is the only place in the web app that repeats them.
+ */
+const FALLBACK = {
+  host: '127.0.0.1',
   chainId: 1337,
-  chainName: 'Local Hardhat',
-  ipfsApi: 'http://127.0.0.1:5001',
-  ipfsGateway: 'http://127.0.0.1:8080/ipfs',
+  rpcPort: { development: 8545, persistent: 7545 },
+  ipfsApiPort: 5001,
+  ipfsGatewayPort: 8080,
+  chainName: { development: 'Local Hardhat', persistent: 'Local Persistent Geth' },
   serviceTimeoutMs: 3500,
   healthIntervalMs: 10000,
+} as const;
+
+const origin = (port: number): string => `http://${FALLBACK.host}:${port}`;
+
+export const cfg: RuntimeConfig = {
+  rpcUrl: origin(FALLBACK.rpcPort[MODE]),
+  chainId: FALLBACK.chainId,
+  chainName: FALLBACK.chainName[MODE],
+  ipfsApi: origin(FALLBACK.ipfsApiPort),
+  ipfsGateway: `${origin(FALLBACK.ipfsGatewayPort)}/ipfs`,
+  serviceTimeoutMs: FALLBACK.serviceTimeoutMs,
+  healthIntervalMs: FALLBACK.healthIntervalMs,
 };
 
 export const SCHEMA_ID = 'sourcify.credential.v1';
 export let deployment: Deployment | null = null;
-declare const SOURCIFY_MODE: 'development' | 'persistent' | undefined;
-const MODE = typeof SOURCIFY_MODE === 'undefined' ? 'development' : SOURCIFY_MODE;
 
 export async function loadRuntime(): Promise<void> {
   try {

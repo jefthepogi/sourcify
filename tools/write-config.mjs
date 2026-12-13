@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Generates web/public/config.json for the selected local runtime.
+// Generates web/public/config.<mode>.json for the selected local runtime. Values come from tools/load-env.cjs.
 // Usage:
 //   node tools/write-config.mjs --mode development
 //   node tools/write-config.mjs --mode persistent
@@ -41,23 +41,15 @@ if (mode !== 'development' && mode !== 'persistent') {
   );
 }
 
-const rpcPort =
-  mode === 'development'
-    ? e.ports.development_rpc
-    : e.ports.persistent_rpc;
-
 const cfg = {
   mode,
-  rpcUrl: `http://127.0.0.1:${rpcPort}`,
+  rpcUrl: e.rpcUrl(mode),
   chainId: e.chainId,
-  chainName:
-    mode === 'development'
-      ? 'Local Hardhat'
-      : 'Local Persistent Geth',
-  ipfsApi: `http://127.0.0.1:${e.ports.ipfsApi}`,
-  ipfsGateway: `http://127.0.0.1:${e.ports.gateway}/ipfs`,
-  serviceTimeoutMs: 3500,
-  healthIntervalMs: 10000,
+  chainName: e.chainName(mode),
+  ipfsApi: e.ipfsApiUrl,
+  ipfsGateway: e.ipfsGatewayUrl,
+  serviceTimeoutMs: e.serviceTimeoutMs,
+  healthIntervalMs: e.healthIntervalMs,
 };
 
 const outputDir = join(e.root, 'web', 'public');
@@ -72,7 +64,7 @@ writeFileSync(
 
 console.log(
   `[config] mode=${mode} ` +
-  `RPC=:${rpcPort}, ` +
+  `RPC=${cfg.rpcUrl}, ` +
   `IPFS=:${e.ports.ipfsApi}/:${e.ports.gateway}, ` +
   `chain=${e.chainId}`
 );

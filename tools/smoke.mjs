@@ -135,10 +135,10 @@ const RPC =
   e.rpcUrl(mode);
 
 const IPFS =
-  `http://127.0.0.1:${e.ports.ipfsApi}`;
+  e.ipfsApiUrl;
 
 const GATEWAY =
-  `http://127.0.0.1:${e.ports.gateway}/ipfs`;
+  e.ipfsGatewayUrl;
 
 const deploymentFile =
   mode === "development"
@@ -535,7 +535,7 @@ function startHardhat() {
       hardhatCli,
       "node",
       "--hostname",
-      "127.0.0.1",
+      e.host,
       "--port",
       String(
         e.ports.development_rpc
