@@ -11,10 +11,11 @@ services:
       - --http.addr=0.0.0.0
       - --http.port=8545
       - --http.api=eth,net,web3
-      - --http.corsdomain=http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:4201,http://localhost:4201
+      # Web app origins allowed to call the node. Defaults match tools/load-env.cjs; override in .env.
+      - --http.corsdomain=http://${SOURCIFY_HOST:-127.0.0.1}:${SOURCIFY_DEVELOPMENT_WEB_PORT:-4200},http://localhost:${SOURCIFY_DEVELOPMENT_WEB_PORT:-4200},http://${SOURCIFY_HOST:-127.0.0.1}:${SOURCIFY_PERSISTENT_WEB_PORT:-4201},http://localhost:${SOURCIFY_PERSISTENT_WEB_PORT:-4201}
       - --http.vhosts=*
     ports:
-      - "7545:8545"
+      - "${SOURCIFY_PERSISTENT_RPC_PORT:-7545}:8545"
 
     volumes:
       - sourcify-geth-data:/root/.ethereum
@@ -24,13 +25,15 @@ services:
       container_name: sourcify-ipfs
       restart: unless-stopped
       
-      # 1. Pull the variable from your root .env file and expose it to the container
+      # Compose reads the root .env automatically. These feed docker/ipfs-init/001-cors.sh.
       environment:
-        - FRONTEND_URL=${FRONTEND_URL}
-        
+        - SOURCIFY_HOST=${SOURCIFY_HOST:-127.0.0.1}
+        - SOURCIFY_DEVELOPMENT_WEB_PORT=${SOURCIFY_DEVELOPMENT_WEB_PORT:-4200}
+        - SOURCIFY_PERSISTENT_WEB_PORT=${SOURCIFY_PERSISTENT_WEB_PORT:-4201}
+
       ports:
-        - "5001:5001"
-        - "8080:8080"
+        - "${IPFS_API_PORT:-5001}:5001"
+        - "${IPFS_GATEWAY_PORT:-8080}:8080"
         - "4001:4001"
         
       volumes:
