@@ -51,7 +51,6 @@ export class LedgerComponent {
   protected readonly short = short;
   protected readonly fmtDate = fmtDate;
   protected readonly q = signal('');
-  protected readonly revoking = signal<string | null>(null);
   protected readonly revokeTarget = signal<LedgerEntry | null>(null);
   protected readonly revokeReason = signal('');
   protected readonly revokeBusy = signal(false);

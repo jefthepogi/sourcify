@@ -168,3 +168,22 @@
     }
   }
 </div>
+@if (revokeTarget(); as target) {
+  <app-confirm-modal
+    eyebrow="Permanent credential action"
+    title="Revoke this credential?"
+    description="Revocation is permanent. The public verification result will change to REVOKED, and the record cannot be re-issued with the same document hash."
+    [target]="target.manifest?.recipient?.name ?? 'Unknown recipient'"
+    [detail]="
+      (target.manifest?.credential?.program ?? 'Credential') + ' · ' + short(target.docHash, 10, 8)
+    "
+    [showReason]="true"
+    [reason]="revokeReason()"
+    [busy]="revokeBusy()"
+    [error]="revokeError()"
+    confirmLabel="Confirm revocation"
+    (reasonChange)="revokeReason.set($event)"
+    (cancelled)="closeRevoke()"
+    (confirmed)="confirmRevoke()"
+  />
+}
