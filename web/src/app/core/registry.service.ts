@@ -74,7 +74,11 @@ export class RegistryService {
     };
   }
 
-  private async firstLog(contract: Contract, eventName: string, docHash: string): Promise<EventLog | null> {
+  private async firstLog(
+    contract: Contract,
+    eventName: string,
+    docHash: string,
+  ): Promise<EventLog | null> {
     const logs = await contract.queryFilter(
       contract.filters[eventName](docHash),
       deployment?.deployedAtBlock ?? 0,
@@ -119,17 +123,24 @@ export class RegistryService {
         const parsed = this.read().interface.parseError(revertData);
         if (parsed) {
           const messages: Record<string, string> = {
-            NotIssuer: 'This wallet is not authorized to issue credentials. Connect an authorized issuer wallet.',
-            InvalidDocHash: 'The document hash is invalid. Re-select the final certificate file and try again.',
+            NotIssuer:
+              'This wallet is not authorized to issue credentials. Connect an authorized issuer wallet.',
+            InvalidDocHash:
+              'The document hash is invalid. Re-select the final certificate file and try again.',
             InvalidCID: 'The metadata CID is invalid. Check IPFS pinning and retry.',
             InvalidExpiry: 'The expiration date must be later than the current blockchain time.',
-            AlreadyRegistered: 'A credential with this document hash is already registered. A different document hash is required.',
-            UnknownCertificate: 'This credential was not found in the registry. Refresh the ledger and try again.',
+            AlreadyRegistered:
+              'A credential with this document hash is already registered. A different document hash is required.',
+            UnknownCertificate:
+              'This credential was not found in the registry. Refresh the ledger and try again.',
             AlreadyRevoked: 'This credential has already been revoked.',
-            NotAllowedToRevoke: 'Only the original issuer or the contract owner can revoke this credential.',
-            InvalidRevocationReason: 'The revocation reason is too long. Keep it to 280 UTF-8 bytes or fewer.',
+            NotAllowedToRevoke:
+              'Only the original issuer or the contract owner can revoke this credential.',
+            InvalidRevocationReason:
+              'The revocation reason is too long. Keep it to 280 UTF-8 bytes or fewer.',
             InvalidName: 'The issuer address or institution name is invalid.',
-            AccessControlUnauthorizedAccount: 'This wallet does not have permission for this action. Connect the contract owner account.',
+            AccessControlUnauthorizedAccount:
+              'This wallet does not have permission for this action. Connect the contract owner account.',
           };
           if (messages[parsed.name]) return messages[parsed.name];
         }
@@ -142,7 +153,9 @@ export class RegistryService {
     const lower = raw.toLowerCase();
     if (
       ['NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT'].includes(code) ||
-      /failed to fetch|network error|econnrefused|could not detect network|connection refused/.test(lower)
+      /failed to fetch|network error|econnrefused|could not detect network|connection refused/.test(
+        lower,
+      )
     ) {
       return 'The blockchain RPC is unreachable. Check that the selected local chain is running and that the wallet is connected to the configured network.';
     }

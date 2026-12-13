@@ -57,10 +57,12 @@ export class IssuersComponent {
     });
   }
   protected async add(): Promise<void> {
-    const added = await this.run(() => this.registry.authorizeIssuer(this.addr(), this.nm().trim()));
+    const added = await this.run(() =>
+      this.registry.authorizeIssuer(this.addr(), this.nm().trim()),
+    );
     if (added!) {
-    this.addr.set('');
-    this.nm.set('');
+      this.addr.set('');
+      this.nm.set('');
     }
   }
   protected askRemove(issuer: { address: string; name: string }): void {
@@ -80,10 +82,14 @@ export class IssuersComponent {
     try {
       const tx = await this.registry.deauthorizeIssuer(target.address);
       const receipt = await tx.wait(1);
-      if (!receipt || receipt.status !== 1) throw new Error('Issuer removal did not confirm successfully.');
+      if (!receipt || receipt.status !== 1)
+        throw new Error('Issuer removal did not confirm successfully.');
       this.removeTarget.set(null);
       await this.ledger.refresh();
-      if (this.ledger.error()) this.msg.set('Issuer removal was confirmed, but the issuer list could not refresh. Use Refresh or reload the page.');
+      if (this.ledger.error())
+        this.msg.set(
+          'Issuer removal was confirmed, but the issuer list could not refresh. Use Refresh or reload the page.',
+        );
     } catch (e) {
       this.removeError.set(this.registry.explainError(e, 'issuer removal'));
     } finally {
@@ -96,9 +102,13 @@ export class IssuersComponent {
     try {
       const tx = await fn();
       const receipt = await tx.wait(1);
-      if (!receipt || receipt.status !== 1) throw new Error('The issuer update did not confirm successfully.');
+      if (!receipt || receipt.status !== 1)
+        throw new Error('The issuer update did not confirm successfully.');
       await this.ledger.refresh();
-      if (this.ledger.error()) this.msg.set('The change was confirmed, but the issuer list could not refresh. Reload the page to see the latest state.');
+      if (this.ledger.error())
+        this.msg.set(
+          'The change was confirmed, but the issuer list could not refresh. Reload the page to see the latest state.',
+        );
       return true;
     } catch (e) {
       this.msg.set(this.registry.explainError(e, 'issuer access update'));

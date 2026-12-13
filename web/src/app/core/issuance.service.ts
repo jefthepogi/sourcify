@@ -111,7 +111,7 @@ export class IssuanceService {
     const timer = setInterval(() => this.elapsedMs.set(performance.now() - t0), 100);
     try {
       await this.pinStep(p);
-      const { tx,  estimatedGas } = await this.signStep(p);
+      const { tx, estimatedGas } = await this.signStep(p);
       const receipt = await this.mintStep(tx, estimatedGas);
       await this.confirmStep(p, tx.hash, receipt.blockNumber);
     } catch (e) {
@@ -148,7 +148,7 @@ export class IssuanceService {
     });
   }
 
-  private async signStep(p: PreparedIssuance): Promise<{tx: Tx; estimatedGas: bigint }> {
+  private async signStep(p: PreparedIssuance): Promise<{ tx: Tx; estimatedGas: bigint }> {
     const current_step = 'sign';
     const prompt =
       this.chain.mode() === 'injected'
@@ -157,22 +157,12 @@ export class IssuanceService {
     this.enter(current_step, prompt + ' Estimating gas and preparing transaction...');
 
     // Record the estimate originally shown in the review screen.
-    this.note(
-      `GAS_PREVIEW: ${p.previewGasEstimate?.toString() ?? 'unavailable'}`
-    );
-    const estimatedGas = await this.registry.estimateIssue(
-      p.docHash, 
-      p.metadataCID, 
-      p.expiresAt
-    );
+    this.note(`GAS_PREVIEW: ${p.previewGasEstimate?.toString() ?? 'unavailable'}`);
+    const estimatedGas = await this.registry.estimateIssue(p.docHash, p.metadataCID, p.expiresAt);
     this.note(`GAS_ESTIMATE: ${estimatedGas.toString()}`);
-    
-    const tx = await this.registry.issue(
-      p.docHash, 
-      p.metadataCID, 
-      p.expiresAt
-    );
-    
+
+    const tx = await this.registry.issue(p.docHash, p.metadataCID, p.expiresAt);
+
     this.note(`signed by ${this.chain.account()} → TX_SUBMITTED: ${tx.hash}`);
     this.note(`GAS_TX_LIMIT: ${tx.gasLimit.toString()}`);
 
@@ -199,24 +189,22 @@ export class IssuanceService {
     const absoluteDifference = difference < 0n ? -difference : difference;
 
     // Calculate percentage difference without converting gas values into JavaScript numbers.
-    const percentage = estimatedGas > 0n
-      ? absoluteDifference * 10000n / estimatedGas
-      : 0n;
+    const percentage = estimatedGas > 0n ? (absoluteDifference * 10000n) / estimatedGas : 0n;
     const percentageText = `${percentage / 100n}.${(percentage % 100n)
       .toString()
       .padStart(2, '0')}%`;
-    const comparison = 
+    const comparison =
       difference === 0n
-      ? 'MATCH'
-      : difference > 0n
-        ? 'ACTUAL ABOVE ESTIMATE'
-        : 'ACTUAL BELOW ESTIMATE';
+        ? 'MATCH'
+        : difference > 0n
+          ? 'ACTUAL ABOVE ESTIMATE'
+          : 'ACTUAL BELOW ESTIMATE';
 
     this.note(`GAS_ACTUAL: ${actualGas.toString()}`);
     this.note(
       `GAS_COMPARISON: ${comparison} | ` +
-      `Difference: ${absoluteDifference.toString()} | ` +
-      `${percentageText}`
+        `Difference: ${absoluteDifference.toString()} | ` +
+        `${percentageText}`,
     );
 
     this.note(`BLOCK: ${receipt.blockNumber}`);

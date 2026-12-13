@@ -108,36 +108,38 @@ export class LedgerComponent {
     this.revokeError.set(null);
     this.revokeReason.set('');
     this.revokeTarget.set(e);
+  }
+  protected closeRevoke(): void {
+    if (this.revokeBusy()) return;
+    this.revokeTarget.set(null);
+    this.revokeReason.set('');
+    this.revokeError.set(null);
+  }
+  protected async confirmRevoke(): Promise<void> {
+    const entry = this.revokeTarget();
+    if (!entry || this.revokeBusy()) return;
+    this.revokeBusy.set(true);
+    this.revokeError.set(null);
+    try {
+      const tx = await this.registry.revoke(entry.docHash, this.revokeReason().trim());
+      const receipt = await tx.wait(1);
+      if (!receipt || receipt.status !== 1) {
+        throw new Error('The revocation transaction did not confirm successfully.');
       }
-      protected closeRevoke(): void {
-        if (this.revokeBusy()) return;
-        this.revokeTarget.set(null);
-        this.revokeReason.set('');
-        this.revokeError.set(null);
-      }
-      protected async confirmRevoke(): Promise<void> {
-        const entry = this.revokeTarget();
-        if (!entry || this.revokeBusy()) return;
-        this.revokeBusy.set(true);
-        this.revokeError.set(null);
-        try {
-          const tx = await this.registry.revoke(entry.docHash, this.revokeReason().trim());
-          const receipt = await tx.wait(1);
-          if (!receipt || receipt.status !== 1) {
-            throw new Error('The revocation transaction did not confirm successfully.');
-          }
-          this.revokeTarget.set(null);
-          this.revokeReason.set('');
+      this.revokeTarget.set(null);
+      this.revokeReason.set('');
       await this.ledger.refresh();
-      
-            if (this.ledger.error()) {
-                this.message.set('Revocation was confirmed, but the ledger could not refresh. Use Refresh to reload the latest chain state.');
-              }
-            } catch (err) {
-              this.revokeError.set(this.registry.explainError(err, 'credential revocation'));
-            } finally {
-              this.revokeBusy.set(false);
-             }
+
+      if (this.ledger.error()) {
+        this.message.set(
+          'Revocation was confirmed, but the ledger could not refresh. Use Refresh to reload the latest chain state.',
+        );
+      }
+    } catch (err) {
+      this.revokeError.set(this.registry.explainError(err, 'credential revocation'));
+    } finally {
+      this.revokeBusy.set(false);
+    }
   }
   protected kindLabel(k: string): string {
     return (
