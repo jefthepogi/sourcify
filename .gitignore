@@ -7,3 +7,5 @@ contracts/artifacts/
 *.log
 .env
 web/public/config.*.json
+*.patch
+*.mbox

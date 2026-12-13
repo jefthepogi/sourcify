@@ -150,7 +150,6 @@ async function wait(label, probe) {
 
     await sleep(500);
   }
-
   throw new Error(`${label} did not start`);
 }
 
