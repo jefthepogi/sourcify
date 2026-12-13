@@ -59,6 +59,14 @@ const e =
     "./load-env.cjs"
   );
 
+const {
+  DEMO_CREDENTIALS,
+  demoDocumentText,
+  expectedStatus,
+} = require(
+  "./demo-credentials.cjs"
+);
+
 const ROOT =
   resolve(
     dirname(
@@ -661,58 +669,16 @@ function readDeployment() {
 }
 
 function expectedDemo() {
-  return [
-    {
-      name:
-        "Amara Okafor",
-
-      program:
-        "MSc Data Science · Distinction",
-
-      date:
-        "2026-09-18",
-
+  return DEMO_CREDENTIALS.map(
+    (credential, index) => ({
+      name: credential.name,
+      program: credential.program,
+      date: credential.date,
       expectedStatus:
-        1,
-
-      seed:
-        0,
-    },
-
-    {
-      name:
-        "Luis Moreno",
-
-      program:
-        "Research Fellowship · Applied Cryptography",
-
-      date:
-        "2026-09-18",
-
-      expectedStatus:
-        1,
-
-      seed:
-        1,
-    },
-
-    {
-      name:
-        "Marcus Reed",
-
-      program:
-        "Laboratory Safety Certification",
-
-      date:
-        "2026-09-17",
-
-      expectedStatus:
-        2,
-
-      seed:
-        2,
-    },
-  ];
+        expectedStatus(credential),
+      seed: index,
+    })
+  );
 }
 
 function docHashFor(
@@ -720,13 +686,10 @@ function docHashFor(
 ) {
   return keccak256(
     toUtf8Bytes(
-      [
-        "DEMO CERTIFICATE",
-        entry.name,
-        entry.program,
-        entry.date,
-        `seed-${entry.seed}`,
-      ].join("\n")
+      demoDocumentText(
+        entry,
+        entry.seed
+      )
     )
   );
 }

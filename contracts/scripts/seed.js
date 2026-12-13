@@ -100,30 +100,11 @@ const GATEWAY =
   process.env.IPFS_GATEWAY ||
   env.ipfsGatewayUrl;
 
-const DEMO = [
-  {
-    name: "Amara Okafor",
-    type: "Master of Science",
-    program:
-      "MSc Data Science · Distinction",
-    date: "2026-09-18",
-  },
-  {
-    name: "Luis Moreno",
-    type: "Research Fellowship",
-    program:
-      "Research Fellowship · Applied Cryptography",
-    date: "2026-09-18",
-  },
-  {
-    name: "Marcus Reed",
-    type: "Safety Certification",
-    program:
-      "Laboratory Safety Certification",
-    date: "2026-09-17",
-    revoke: true,
-  },
-];
+// Demo data lives in tools/demo-credentials.cjs, shared with the smoke test.
+const {
+  DEMO_CREDENTIALS: DEMO,
+  demoDocumentText,
+} = require("../../tools/demo-credentials.cjs");
 
 async function ipfsAdd(
   bytes,
@@ -220,13 +201,7 @@ async function main() {
      */
     const document =
       ethers.toUtf8Bytes(
-        [
-          "DEMO CERTIFICATE",
-          demo.name,
-          demo.program,
-          demo.date,
-          `seed-${index}`,
-        ].join("\n")
+        demoDocumentText(demo, index)
       );
 
     const docHash =
