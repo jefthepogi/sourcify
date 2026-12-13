@@ -16,9 +16,10 @@ import {AccessControlDefaultAdminRules} from "@openzeppelin/contracts/access/ext
  */
 contract SourcifyRegistry is AccessControlDefaultAdminRules {
     bytes32 public constant ISSUER_ROLE = keccak256("ISSUER_ROLE");
-    uint256 private constant MAX_CID_LENGTH = 128;
-    uint256 private constant MAX_NAME_LENGTH = 96;
-    uint256 private constant MAX_REVOCATION_REASON_BYTES = 280;
+    // Public so tests, scripts and the web app can read the limits instead of repeating the numbers.
+    uint256 public constant MAX_CID_LENGTH = 128;
+    uint256 public constant MAX_NAME_LENGTH = 96;
+    uint256 public constant MAX_REVOCATION_REASON_BYTES = 280;
 
     enum Status {
         NotFound,

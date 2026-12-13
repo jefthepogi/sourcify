@@ -2,17 +2,35 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-network-helpers");
 
+const env = require("../../tools/load-env.cjs");
+
 const Status = { NotFound: 0n, Valid: 1n, Revoked: 2n, Expired: 3n };
 const hashOf = (text) => ethers.keccak256(ethers.toUtf8Bytes(text));
 const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 
+// Display names used throughout the suite. The institution comes from the same configuration the
+// deploy script uses (INSTITUTION_NAME in .env), so no institution is hardcoded here. The other two
+// are plain labels for the second and third issuer; change them here only.
+const LABELS = {
+  institution: env.institution,
+  faculty: "Faculty of Science",
+  extension: "Extension Programme",
+};
+
 async function deploy() {
   const [owner, issuer, other, stranger] = await ethers.getSigners();
-  const registry = await (await ethers.getContractFactory("SourcifyRegistry")).deploy(owner.address, "Northbridge University", 0);
+  const registry = await (await ethers.getContractFactory("SourcifyRegistry")).deploy(owner.address, LABELS.institution, 0);
   await registry.waitForDeployment();
-  await registry.connect(owner).authorizeIssuer(issuer.address, "Northbridge Faculty of Science");
-  await registry.connect(owner).authorizeIssuer(other.address, "Northbridge Extension");
-  return { registry, owner, issuer, other, stranger };
+  await registry.connect(owner).authorizeIssuer(issuer.address, LABELS.faculty);
+  await registry.connect(owner).authorizeIssuer(other.address, LABELS.extension);
+
+  // On-chain limits, read from the contract rather than repeated as numbers in each test.
+  const limits = {
+    cid: Number(await registry.MAX_CID_LENGTH()),
+    name: Number(await registry.MAX_NAME_LENGTH()),
+    reason: Number(await registry.MAX_REVOCATION_REASON_BYTES()),
+  };
+  return { registry, owner, issuer, other, stranger, limits };
 }
 
 describe("SourcifyRegistry", () => {
@@ -21,7 +39,7 @@ describe("SourcifyRegistry", () => {
       const { registry, owner } = await loadFixture(deploy);
       expect(await registry.owner()).to.equal(owner.address);
       expect(await registry.hasRole(await registry.ISSUER_ROLE(), owner.address)).to.equal(true);
-      expect(await registry.issuerName(owner.address)).to.equal("Northbridge University");
+      expect(await registry.issuerName(owner.address)).to.equal(LABELS.institution);
     });
 
     it("lets only the owner authorise and de-authorise issuers", async () => {
@@ -34,6 +52,21 @@ describe("SourcifyRegistry", () => {
         registry,
         "AccessControlUnauthorizedAccount",
       );
+    });
+
+    it("keeps the configured institution name within the on-chain limit", async () => {
+      const { registry, limits } = await loadFixture(deploy);
+      // load-env validates INSTITUTION_NAME against its own copy of the limit; the two must agree.
+      expect(env.institutionNameMaxBytes).to.equal(limits.name);
+      expect(Buffer.byteLength(env.institution, "utf8")).to.be.lessThanOrEqual(limits.name);
+      expect(await registry.issuerName((await ethers.getSigners())[0].address)).to.equal(env.institution);
+    });
+
+    it("accepts an issuer name of exactly the maximum length and rejects one byte more", async () => {
+      const { registry, owner, stranger, limits } = await loadFixture(deploy);
+      await registry.connect(owner).authorizeIssuer(stranger.address, "n".repeat(limits.name));
+      await expect(registry.connect(owner).authorizeIssuer(stranger.address, "n".repeat(limits.name + 1)))
+        .to.be.revertedWithCustomError(registry, "InvalidName");
     });
 
     it("rejects empty or zero-address issuer registrations", async () => {
@@ -70,7 +103,7 @@ describe("SourcifyRegistry", () => {
       expect(cert.issuer).to.equal(issuer.address);
       expect(cert.expiresAt).to.equal(0n);
       expect(cert.revoked).to.equal(false);
-      expect(label).to.equal("Northbridge Faculty of Science");
+      expect(label).to.equal(LABELS.faculty);
     });
 
     it("publishes the metadata CID in the event, which is its only home", async () => {
@@ -93,7 +126,7 @@ describe("SourcifyRegistry", () => {
       const [status, cert, label] = await registry.verify(h);
       expect(status).to.equal(Status.Valid);
       expect(cert.expiresAt).to.equal(BigInt(expiresAt));
-      expect(label).to.equal("Northbridge Faculty of Science");
+      expect(label).to.equal(LABELS.faculty);
     });
 
     it("rejects duplicate registrations", async () => {
@@ -104,10 +137,12 @@ describe("SourcifyRegistry", () => {
     });
 
     it("validates inputs", async () => {
-      const { registry, issuer } = await loadFixture(deploy);
+      const { registry, issuer, limits } = await loadFixture(deploy);
       await expect(registry.connect(issuer).issueCertificate(ethers.ZeroHash, CID, 0)).to.be.revertedWithCustomError(registry, "InvalidDocHash");
       await expect(registry.connect(issuer).issueCertificate(hashOf("x"), "", 0)).to.be.revertedWithCustomError(registry, "InvalidCID");
-      await expect(registry.connect(issuer).issueCertificate(hashOf("x"), "b".repeat(129), 0)).to.be.revertedWithCustomError(registry, "InvalidCID");
+      await expect(registry.connect(issuer).issueCertificate(hashOf("x"), "b".repeat(limits.cid + 1), 0)).to.be.revertedWithCustomError(registry, "InvalidCID");
+      // The limit itself is allowed.
+      await registry.connect(issuer).issueCertificate(hashOf("at-limit"), "b".repeat(limits.cid), 0);
       const past = (await time.latest()) - 10;
       await expect(registry.connect(issuer).issueCertificate(hashOf("x"), CID, past)).to.be.revertedWithCustomError(registry, "InvalidExpiry");
     });
@@ -153,13 +188,15 @@ describe("SourcifyRegistry", () => {
       expect((await registry.verify(h))[0]).to.equal(Status.Revoked);
     });
 
-    it("rejects revocation reasons longer than 280 UTF-8 bytes", async () => {
-        const { registry, issuer } = await loadFixture(deploy);
-        const h = hashOf("rev-reason-limit");
-        await registry.connect(issuer).issueCertificate(h, CID, 0);
-        await expect(registry.connect(issuer).revokeCertificate(h, "x".repeat(281)))
-          .to.be.revertedWithCustomError(registry, "InvalidRevocationReason");
-      });
+    it("rejects revocation reasons longer than the on-chain limit (UTF-8 bytes)", async () => {
+      const { registry, issuer, limits } = await loadFixture(deploy);
+      const h = hashOf("rev-reason-limit");
+      await registry.connect(issuer).issueCertificate(h, CID, 0);
+      await expect(registry.connect(issuer).revokeCertificate(h, "x".repeat(limits.reason + 1)))
+        .to.be.revertedWithCustomError(registry, "InvalidRevocationReason");
+      // A reason of exactly the limit is accepted.
+      await registry.connect(issuer).revokeCertificate(h, "x".repeat(limits.reason));
+    });
 
     it("refuses other issuers and strangers", async () => {
       const { registry, issuer, other, stranger } = await loadFixture(deploy);
